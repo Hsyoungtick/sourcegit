@@ -23,6 +23,22 @@ namespace SourceGit.Views
             InitializeComponent();
         }
 
+        private async void OnOpenConfigure(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository repo)
+            {
+                await this.ShowDialogAsync(new ViewModels.RepositoryConfigure(repo));
+                e.Handled = true;
+            }
+        }
+
+        private void OnToggleLeftSidebar(object _, RoutedEventArgs e)
+        {
+            var repoView = TopLevel.GetTopLevel(this)?.FindDescendantOfType<Repository>();
+            repoView?.ToggleSidebar();
+            e.Handled = true;
+        }
+
         private void OpenWithExternalTools(object sender, RoutedEventArgs ev)
         {
             if (sender is Button button && DataContext is ViewModels.Repository repo)
@@ -665,9 +681,6 @@ namespace SourceGit.Views
 
         private void ToggleHistoriesDetailsPanel(object sender, RoutedEventArgs e)
         {
-            if (DataContext is ViewModels.Repository { IsDashboardVisible: true } repo)
-                repo.Histories.IsCollapseDetails = !repo.Histories.IsCollapseDetails;
-
             e.Handled = true;
         }
 

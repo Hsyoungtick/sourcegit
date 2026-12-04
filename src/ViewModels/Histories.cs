@@ -645,6 +645,6 @@ namespace SourceGit.ViewModels
         private GridLength _rightArea = new(1, GridUnitType.Star);
         private GridLength _topArea = new(1, GridUnitType.Star);
         private GridLength _bottomArea = new(1, GridUnitType.Star);
-        private bool _isCollapseDetails = false;
+        private bool _isCollapseDetails = true;
     }
 }

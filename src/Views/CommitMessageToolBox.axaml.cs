@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -149,7 +152,7 @@ namespace SourceGit.Views
             if (y > Bounds.Height - 0.05)
                 return;
 
-            if (y >= 0.05)
+            if (y >= 0.05 && _hasLineBreak)
             {
                 var w = _scrollViewer != null ? (_scrollViewer.Viewport.Width + 10) : Bounds.Width;
                 var subjectEndTip = new FormattedText(
@@ -205,9 +208,10 @@ namespace SourceGit.Views
             if (change.Property == TextProperty)
             {
                 var text = Text ?? string.Empty;
+                _hasLineBreak = text.Contains('\n') || text.Contains('\r');
                 if (string.IsNullOrWhiteSpace(text))
                 {
-                    _subjectEndCharIdx = -1;
+                    _subjectEndCharIdx = _hasLineBreak ? 0 : -1;
                     SubjectLength = 0;
                     return;
                 }
@@ -400,7 +404,11 @@ namespace SourceGit.Views
             }
             else
             {
-                var y = _textPresenter.TextLayout.HitTestTextPosition(_subjectEndCharIdx).Bottom;
+                var layout = _textPresenter.TextLayout;
+                var y = layout.HitTestTextPosition(_subjectEndCharIdx).Bottom;
+                if (y <= 0.05 && _hasLineBreak && layout.TextLines.Count > 0)
+                    y = layout.TextLines[0].Height;
+
                 var offset = _scrollViewer?.Offset.Y ?? 0;
                 SubjectEndY = y - offset + 6;
 
@@ -447,6 +455,7 @@ namespace SourceGit.Views
         private int _subjectEndCharIdx = -1;
         private double _subjectEndY = 0;
         private bool _warnSubjectLen = false;
+        private bool _hasLineBreak = false;
         private int _suggestionMatchStartIdx = -1;
         private List<CommitMessageTextBoxSuggestion> _suggestions = null;
         private int _selectedSuggestionIdx = 0;
@@ -797,7 +806,125 @@ namespace SourceGit.Views
             view.Show(owner);
         }
 
+        private async void OnGenerateCommitMessageChinese(object sender, RoutedEventArgs e)
+        {
+            await GenerateCommitMessageAsync(false, sender as Button);
+            e.Handled = true;
+        }
+
+        private async void OnGenerateCommitMessageEnglish(object sender, RoutedEventArgs e)
+        {
+            await GenerateCommitMessageAsync(true, sender as Button);
+            e.Handled = true;
+        }
+
+        private async Task GenerateCommitMessageAsync(bool english, Button button)
+        {
+            if (_isGeneratingCommitMessage || DataContext is not ViewModels.WorkingCopy vm || !_showAdvancedOptions)
+                return;
+
+            var repo = vm.Repository;
+            var changes = vm.Staged;
+            if (changes == null || changes.Count == 0)
+            {
+                repo.AICommitMessageStatus = "没有已暂存的文件可以生成提交信息。";
+                return;
+            }
+
+            var services = repo.GetPreferredOpenAIServices();
+            if (services.Count == 0)
+            {
+                repo.AICommitMessageStatus = "未配置可用的 OpenAI 服务。";
+                return;
+            }
+
+            var builder = new StringBuilder();
+            foreach (var change in changes)
+                SerializeChange(change, builder);
+
+            var amendParent = changes[0].DataForAmend?.ParentSHA;
+            var branch = repo.CurrentBranch?.Name ?? "main";
+            var contentLines = new List<string>();
+            var foundResponse = false;
+
+            _isGeneratingCommitMessage = true;
+            BtnAIChinese.IsEnabled = false;
+            BtnAIEnglish.IsEnabled = false;
+            repo.AICommitMessageStatus = string.Empty;
+
+            try
+            {
+                await new AI.Agent(services[0]).GenerateCommitMessageAsync(repo.FullPath, branch, builder.ToString(), amendParent, message =>
+                {
+                    foreach (var raw in message.ReplaceLineEndings("\n").Split('\n'))
+                    {
+                        var line = raw.Trim();
+                        if (!foundResponse)
+                        {
+                            if (line == "# 助手")
+                                foundResponse = true;
+                            continue;
+                        }
+
+                        if (line == "# Token 用量")
+                        {
+                            foundResponse = false;
+                            continue;
+                        }
+
+                        if (line.Length > 0)
+                            contentLines.Add(line);
+                    }
+                }, CancellationToken.None);
+
+                var result = english
+                    ? (contentLines.Count > 1 ? contentLines[1] : contentLines.FirstOrDefault())
+                    : contentLines.FirstOrDefault();
+
+                if (!string.IsNullOrEmpty(result))
+                {
+                    CommitMessage = result;
+                    repo.AICommitMessageStatus = string.Empty;
+                }
+                else
+                {
+                    repo.AICommitMessageStatus = "AI 未返回有效内容。";
+                }
+            }
+            catch (Exception exception)
+            {
+                repo.AICommitMessageStatus = $"AI 生成失败：{exception.Message}";
+            }
+            finally
+            {
+                _isGeneratingCommitMessage = false;
+                BtnAIChinese.IsEnabled = true;
+                BtnAIEnglish.IsEnabled = true;
+            }
+        }
+
+        private void SerializeChange(Models.Change change, StringBuilder builder)
+        {
+            var status = change.Index switch
+            {
+                Models.ChangeState.Added => "A",
+                Models.ChangeState.Modified => "M",
+                Models.ChangeState.Deleted => "D",
+                Models.ChangeState.TypeChanged => "T",
+                Models.ChangeState.Renamed => "R",
+                Models.ChangeState.Copied => "C",
+                _ => " ",
+            };
+
+            builder.Append(status).Append('\t');
+            if (change.Index == Models.ChangeState.Renamed || change.Index == Models.ChangeState.Copied)
+                builder.Append(change.OriginalPath).Append(" -> ").Append(change.Path).AppendLine();
+            else
+                builder.Append(change.Path).AppendLine();
+        }
+
         private string _commitMessage = string.Empty;
         private bool _showAdvancedOptions = false;
+        private bool _isGeneratingCommitMessage = false;
     }
 }

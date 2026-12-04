@@ -11,9 +11,7 @@
              x:DataType="vm:CommitDetail">
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="{Binding Source={x:Static vm:Preferences.Instance}, Path=Layout.CommitDetailFilesLeftWidth, Mode=TwoWay}" MinWidth="200"/>
-      <ColumnDefinition Width="4"/>
-      <ColumnDefinition Width="*" MinWidth="100"/>
+      <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
     <!-- Left -->
@@ -116,51 +114,5 @@
         </Border>
       </Border>
     </Grid>
-
-    <GridSplitter Grid.Column="1"
-                  MinWidth="1"
-                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                  Background="Transparent"
-                  Focusable="False"/>
-
-    <!-- Right: File Content Viewer -->
-    <Border Grid.Column="2" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource Brush.Border2}">
-      <Border CornerRadius="4" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,*">
-          <Border Grid.Row="0"
-                  Height="26"
-                  BorderBrush="{DynamicResource Brush.Border2}" BorderThickness="0,0,0,1"
-                  IsVisible="{Binding ViewRevisionFilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <Path Grid.Column="0" Width="12" Height="12" Data="{StaticResource Icons.File}" Margin="8,0,0,0"/>
-              <TextBlock Grid.Column="1"
-                         Margin="4,0,0,0"
-                         Text="{Binding ViewRevisionFilePath}"
-                         FontSize="11"
-                         TextTrimming="CharacterEllipsis"/>
-              <Button Grid.Column="2"
-                      Classes="icon_button"
-                      Width="28"
-                      Background="Transparent"
-                      Click="OnOpenFileWithDefaultEditor"
-                      IsVisible="{Binding CanOpenRevisionFileWithDefaultEditor, Mode=OneWay}"
-                      HotKey="{OnPlatform Ctrl+O, macOS=⌘+O}">
-                <ToolTip.Tip>
-                  <TextBlock>
-                    <Run Text="{DynamicResource Text.Open}"/>
-                    <Run Text=" "/>
-                    <Run Text="{OnPlatform Ctrl+O, macOS=⌘+O}" FontSize="11" Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"/>
-                  </TextBlock>
-                </ToolTip.Tip>
-                <Path Width="12" Height="12" Data="{StaticResource Icons.OpenWith}"/>
-              </Button>
-            </Grid>
-          </Border>
-
-          <v:RevisionFileContentViewer Grid.Row="1"
-                                       Content="{Binding ViewRevisionFileContent, TargetNullValue={x:Static m:Null.Instance}, Mode=OneWay}"/>
-        </Grid>
-      </Border>
-    </Border>
   </Grid>
 </UserControl>

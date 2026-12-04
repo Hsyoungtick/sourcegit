@@ -21,7 +21,7 @@ namespace SourceGit.ViewModels
 
         public CommitDetailSharedData()
         {
-            ActiveTabIndex = Preferences.Instance.ShowChangesInCommitDetailByDefault ? 1 : 0;
+            ActiveTabIndex = 0;
         }
     }
 
@@ -425,6 +425,11 @@ namespace SourceGit.ViewModels
                     ViewRevisionFileContent = null;
                     break;
             }
+
+            if (string.IsNullOrEmpty(obj.Path))
+                _repo?.HideMainPreview();
+            else if (ViewRevisionFileContent != null)
+                _repo?.ShowCommitFilePreview(obj.Path, ViewRevisionFileContent);
         }
 
         public async Task OpenRevisionFileAsync(string file, Models.ExternalTool tool)
@@ -541,10 +546,19 @@ namespace SourceGit.ViewModels
 
         private void UpdateDetails()
         {
-            if (ActiveTabIndex == 1 && _changeSelection is { Count: 1, HasFolder: false })
+            if (ActiveTabIndex == 0 && _changeSelection is { Count: 1, HasFolder: false })
                 DiffContext = new DiffContext(_repo.FullPath, new Models.DiffOption(_commit, _changeSelection.Changes[0]), _diffContext);
             else
                 DiffContext = null;
+        }
+
+        public void ShowChangeInMainPreview(Models.Change change)
+        {
+            if (change == null)
+                return;
+
+            DiffContext = new DiffContext(_repo.FullPath, new Models.DiffOption(_commit, change), _diffContext);
+            _repo?.ShowCommitDiffPreview(change.Path, DiffContext);
         }
 
         private async Task<Models.InlineElementCollector> ParseInlinesInMessageAsync(string message)

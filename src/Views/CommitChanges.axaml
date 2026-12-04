@@ -9,9 +9,7 @@
              x:DataType="vm:CommitDetail">
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="{Binding Source={x:Static vm:Preferences.Instance}, Path=Layout.CommitDetailChangesLeftWidth, Mode=TwoWay}" MinWidth="200"/>
-      <ColumnDefinition Width="4"/>
-      <ColumnDefinition Width="*" MinWidth="100"/>
+      <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
     <Grid Grid.Column="0" RowDefinitions="26,*,26">
@@ -73,33 +71,6 @@
           <Run Text="{DynamicResource Text.CommitDetail.Changes.Count}"/>
         </TextBlock>
       </Border>
-    </Grid>
-
-    <GridSplitter Grid.Column="1"
-                  MinWidth="1"
-                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                  Background="Transparent"
-                  Focusable="False"/>
-
-    <Grid Grid.Column="2">
-      <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource Brush.Border2}">
-        <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-          <Path Width="64" Height="64" Data="{StaticResource Icons.Diff}" Fill="{DynamicResource Brush.FG2}"/>
-          <TextBlock Margin="0,16,0,0"
-                     Text="{DynamicResource Text.Diff.Welcome}"
-                     FontSize="18" FontWeight="Bold"
-                     Foreground="{DynamicResource Brush.FG2}"
-                     HorizontalAlignment="Center"/>
-        </StackPanel>
-      </Border>
-
-      <ContentControl Content="{Binding DiffContext}">
-        <ContentControl.DataTemplates>
-          <DataTemplate DataType="vm:DiffContext">
-            <v:DiffView/>
-          </DataTemplate>
-        </ContentControl.DataTemplates>
-      </ContentControl>
     </Grid>
   </Grid>
 </UserControl>

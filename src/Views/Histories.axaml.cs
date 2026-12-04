@@ -351,6 +351,66 @@ namespace SourceGit.Views
             set => SetAndRaise(IssueTrackersProperty, ref _issueTrackers, value);
         }
 
+        public static readonly DirectProperty<Histories, bool> IsPreviewVisibleProperty =
+            AvaloniaProperty.RegisterDirect<Histories, bool>(
+                nameof(IsPreviewVisible),
+                static o => o.IsPreviewVisible,
+                static (o, v) => o.IsPreviewVisible = v);
+
+        public bool IsPreviewVisible
+        {
+            get => _isPreviewVisible;
+            set => SetAndRaise(IsPreviewVisibleProperty, ref _isPreviewVisible, value);
+        }
+
+        public static readonly DirectProperty<Histories, bool> IsPreviewFileProperty =
+            AvaloniaProperty.RegisterDirect<Histories, bool>(
+                nameof(IsPreviewFile),
+                static o => o.IsPreviewFile,
+                static (o, v) => o.IsPreviewFile = v);
+
+        public bool IsPreviewFile
+        {
+            get => _isPreviewFile;
+            set => SetAndRaise(IsPreviewFileProperty, ref _isPreviewFile, value);
+        }
+
+        public static readonly DirectProperty<Histories, string> PreviewTitleProperty =
+            AvaloniaProperty.RegisterDirect<Histories, string>(
+                nameof(PreviewTitle),
+                static o => o.PreviewTitle,
+                static (o, v) => o.PreviewTitle = v);
+
+        public string PreviewTitle
+        {
+            get => _previewTitle;
+            set => SetAndRaise(PreviewTitleProperty, ref _previewTitle, value);
+        }
+
+        public static readonly DirectProperty<Histories, object> PreviewFileContentProperty =
+            AvaloniaProperty.RegisterDirect<Histories, object>(
+                nameof(PreviewFileContent),
+                static o => o.PreviewFileContent,
+                static (o, v) => o.PreviewFileContent = v);
+
+        public object PreviewFileContent
+        {
+            get => _previewFileContent;
+            set => SetAndRaise(PreviewFileContentProperty, ref _previewFileContent, value);
+        }
+
+        public static readonly DirectProperty<Histories, object> PreviewDiffContextProperty =
+            AvaloniaProperty.RegisterDirect<Histories, object>(
+                nameof(PreviewDiffContext),
+                static o => o.PreviewDiffContext,
+                static (o, v) => o.PreviewDiffContext = v);
+
+        public object PreviewDiffContext
+        {
+            get => _previewDiffContext;
+            set => SetAndRaise(PreviewDiffContextProperty, ref _previewDiffContext, value);
+        }
+
         public static readonly DirectProperty<Histories, bool> IsScrollToTopVisibleProperty =
             AvaloniaProperty.RegisterDirect<Histories, bool>(
                 nameof(IsScrollToTopVisible),
@@ -378,6 +438,12 @@ namespace SourceGit.Views
         public Histories()
         {
             InitializeComponent();
+        }
+
+        private void OnClosePreview(object _, RoutedEventArgs e)
+        {
+            this.FindAncestorOfType<Repository>()?.ClosePreview();
+            e.Handled = true;
         }
 
         public async Task GotoParent()
@@ -1998,6 +2064,11 @@ namespace SourceGit.Views
         private Models.Bisect _bisect = null;
         private bool _hasSingleRemote = false;
         private AvaloniaList<Models.IssueTracker> _issueTrackers = null;
+        private bool _isPreviewVisible = false;
+        private bool _isPreviewFile = false;
+        private string _previewTitle = string.Empty;
+        private object _previewFileContent = null;
+        private object _previewDiffContext = null;
         private bool _isScrollToTopVisible = false;
         private bool _isDetailsPanelExpanded = true;
         private bool _resizingAuthorColumn = false;

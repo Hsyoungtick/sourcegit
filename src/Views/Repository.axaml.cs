@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 using Avalonia;
@@ -7,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 
 namespace SourceGit.Views
@@ -27,6 +29,18 @@ namespace SourceGit.Views
                 if (SetAndRaise(IsCommitSearchPanelVisibleProperty, ref _isCommitSearchPanelVisible, value))
                     CalculateSidebarWidth();
             }
+        }
+
+        public static readonly DirectProperty<Repository, bool> IsInfoSidebarVisibleProperty =
+            AvaloniaProperty.RegisterDirect<Repository, bool>(
+                nameof(IsInfoSidebarVisible),
+                static o => o.IsInfoSidebarVisible,
+                static (o, v) => o.IsInfoSidebarVisible = v);
+
+        public bool IsInfoSidebarVisible
+        {
+            get => _isInfoSidebarVisible;
+            set => SetAndRaise(IsInfoSidebarVisibleProperty, ref _isInfoSidebarVisible, value);
         }
 
         public static readonly DirectProperty<Repository, bool> IsFileSidebarVisibleProperty =
@@ -67,18 +81,6 @@ namespace SourceGit.Views
         {
             get => _isGitSidebarVisible;
             set => SetAndRaise(IsGitSidebarVisibleProperty, ref _isGitSidebarVisible, value);
-        }
-
-        public static readonly DirectProperty<Repository, bool> IsFileContentPaneVisibleProperty =
-            AvaloniaProperty.RegisterDirect<Repository, bool>(
-                nameof(IsFileContentPaneVisible),
-                static o => o.IsFileContentPaneVisible,
-                static (o, v) => o.IsFileContentPaneVisible = v);
-
-        public bool IsFileContentPaneVisible
-        {
-            get => _isFileContentPaneVisible;
-            set => SetAndRaise(IsFileContentPaneVisibleProperty, ref _isFileContentPaneVisible, value);
         }
 
         public static readonly DirectProperty<Repository, bool> IsNormalSidebarVisibleProperty =
@@ -126,6 +128,9 @@ namespace SourceGit.Views
             {
                 if (SetAndRaise(SidebarWidthProperty, ref _sidebarWidth, value))
                 {
+                    if (_isSidebarCollapsed)
+                        return;
+
                     var layout = ViewModels.Preferences.Instance.Layout;
                     if (_isCommitSearchPanelVisible)
                         layout.RepositorySearchCommitWidth = value.Value;
@@ -139,12 +144,70 @@ namespace SourceGit.Views
         {
             _sidebarWidth = new GridLength(ViewModels.Preferences.Instance.Layout.RepositorySidebarWidth);
             InitializeComponent();
+            DataContextChanged += (_, _) => SubscribeToRepository();
         }
 
         protected override void OnLoaded(RoutedEventArgs e)
         {
             base.OnLoaded(e);
+
+            SubscribeToRepository();
             UpdateLeftSidebarLayout();
+        }
+
+        private void SubscribeToRepository()
+        {
+            if (DataContext is not ViewModels.Repository repo || repo == _subscribedRepo)
+                return;
+
+            DetachSubscriptions();
+            _subscribedRepo = repo;
+            _subscribedRepo.Histories.PropertyChanged += OnHistoriesPropertyChanged;
+            AttachDetailSubscription(repo.Histories.DetailContext);
+        }
+
+        private void DetachSubscriptions()
+        {
+            if (_subscribedRepo != null)
+                _subscribedRepo.Histories.PropertyChanged -= OnHistoriesPropertyChanged;
+
+            if (_subscribedDetail != null)
+                _subscribedDetail.PropertyChanged -= OnDetailPropertyChanged;
+
+            _subscribedRepo = null;
+            _subscribedDetail = null;
+        }
+
+        private void AttachDetailSubscription(object context)
+        {
+            if (_subscribedDetail != null)
+                _subscribedDetail.PropertyChanged -= OnDetailPropertyChanged;
+
+            _subscribedDetail = context as ViewModels.CommitDetail;
+            if (_subscribedDetail != null)
+                _subscribedDetail.PropertyChanged += OnDetailPropertyChanged;
+        }
+
+        protected override void OnUnloaded(RoutedEventArgs e)
+        {
+            DetachSubscriptions();
+            base.OnUnloaded(e);
+        }
+
+        private void OnHistoriesPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(ViewModels.Histories.DetailContext))
+                return;
+
+            AttachDetailSubscription(_subscribedRepo?.Histories.DetailContext);
+            if (_subscribedRepo?.Histories.DetailContext is ViewModels.CommitDetail)
+                SwitchSidebarMode(false, false, false, true);
+        }
+
+        private void OnDetailPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ViewModels.CommitDetail.Commit) && sender is ViewModels.CommitDetail)
+                SwitchSidebarMode(false, false, false, true);
         }
 
         private async void OnOpenConfigure(object sender, RoutedEventArgs e)
@@ -301,28 +364,62 @@ namespace SourceGit.Views
 
         private void OnSwitchToChangesSidebar(object _, RoutedEventArgs e)
         {
-            SwitchSidebarMode(true, false, false);
+            SwitchSidebarMode(true, false, false, false);
         }
 
         private void OnSwitchToGitSidebar(object _, RoutedEventArgs e)
         {
-            SwitchSidebarMode(false, false, true);
+            SwitchSidebarMode(false, false, true, false);
         }
 
         private void OnSwitchToFileSidebar(object _, RoutedEventArgs e)
         {
-            SwitchSidebarMode(false, true, false);
+            SwitchSidebarMode(false, true, false, false);
         }
 
-        private void SwitchSidebarMode(bool changes, bool files, bool git)
+        private void OnSwitchToInfoSidebar(object _, RoutedEventArgs e)
         {
+            SwitchSidebarMode(false, false, false, true);
+        }
+
+        private void OnSwitchToStashes(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository repo)
+            {
+                repo.SelectedViewIndex = 2;
+
+                IsChangesSidebarVisible = false;
+                IsFileSidebarVisible = false;
+                IsGitSidebarVisible = false;
+                IsInfoSidebarVisible = false;
+
+                BtnChangesSidebar.IsChecked = false;
+                BtnFileSidebar.IsChecked = false;
+                BtnGitSidebar.IsChecked = false;
+                BtnInfoSidebar.IsChecked = false;
+            }
+
+            e.Handled = true;
+        }
+
+        private void SwitchSidebarMode(bool changes, bool files, bool git, bool info)
+        {
+            if (DataContext is ViewModels.Repository repo && repo.SelectedViewIndex != 0)
+                repo.SelectedViewIndex = 0;
+
             IsChangesSidebarVisible = changes;
             IsFileSidebarVisible = files;
             IsGitSidebarVisible = git;
+            IsInfoSidebarVisible = info;
 
             BtnChangesSidebar.IsChecked = changes;
             BtnFileSidebar.IsChecked = files;
             BtnGitSidebar.IsChecked = git;
+            BtnInfoSidebar.IsChecked = info;
+
+            SidebarToolbar.Height = info ? 0 : 32;
+            SidebarToolbar.Opacity = info ? 0 : 1;
+            SidebarToolbar.IsHitTestVisible = !info;
 
             HideFileContentPane();
         }
@@ -384,41 +481,143 @@ namespace SourceGit.Views
                 sender is Control ctl)
             {
                 var menu = new ContextMenu();
+                var changes = selection.Changes;
+                var single = changes.Count == 1 && !selection.HasFolder ? changes[0] : null;
 
-                var stage = new MenuItem() { Header = App.Text("FileCM.Stage") };
-                stage.Click += async (_, ev) =>
+                if (single != null)
                 {
-                    await wc.StageChangesAsync(selection.Changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
-                    ev.Handled = true;
-                };
-                menu.Items.Add(stage);
+                    var fullPath = Native.OS.GetAbsPath(repo.FullPath, single.Path);
+                    TryAddOpenFileItem(menu, fullPath);
 
-                var stageAll = new MenuItem() { Header = App.Text("WorkingCopy.Unstaged.StageAll") };
-                stageAll.Click += async (_, ev) =>
+                    var diff = new MenuItem()
+                    {
+                        Header = App.Text("OpenInExternalMergeTool"),
+                        Icon = this.CreateMenuIcon("Icons.OpenWith"),
+                        Tag = OperatingSystem.IsMacOS() ? "⌘+⇧+D" : "Ctrl+Shift+D",
+                    };
+                    diff.Click += (_, ev) =>
+                    {
+                        wc.UseExternalDiffTool(single, true);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(diff);
+
+                    var explore = new MenuItem()
+                    {
+                        Header = App.Text("RevealFile"),
+                        Icon = this.CreateMenuIcon("Icons.Explore"),
+                        IsEnabled = Path.Exists(fullPath),
+                    };
+                    explore.Click += (_, ev) =>
+                    {
+                        Native.OS.OpenInFileManager(fullPath);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(explore);
+                    menu.Items.Add(new MenuItem() { Header = "-" });
+
+                    var stage = new MenuItem()
+                    {
+                        Header = App.Text("FileCM.Stage"),
+                        Icon = this.CreateMenuIcon("Icons.File.Add"),
+                        Tag = "Enter/Space",
+                    };
+                    stage.Click += async (_, ev) =>
+                    {
+                        await wc.StageChangesAsync(changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(stage);
+
+                    var discard = new MenuItem()
+                    {
+                        Header = App.Text("FileCM.Discard"),
+                        Icon = this.CreateMenuIcon("Icons.Undo"),
+                        Tag = "Back/Delete",
+                    };
+                    discard.Click += (_, ev) =>
+                    {
+                        wc.Discard(changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(discard);
+
+                    var stash = new MenuItem()
+                    {
+                        Header = App.Text("FileCM.Stash"),
+                        Icon = this.CreateMenuIcon("Icons.Stashes.Add"),
+                    };
+                    stash.Click += (_, ev) =>
+                    {
+                        if (repo.CanCreatePopup())
+                            repo.ShowPopup(new ViewModels.StashChanges(repo, changes));
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(stash);
+
+                    var patch = new MenuItem()
+                    {
+                        Header = App.Text("FileCM.SaveAsPatch"),
+                        Icon = this.CreateMenuIcon("Icons.Save"),
+                    };
+                    patch.Click += async (_, ev) => await SaveChangesToPatchAsync(repo, wc, changes, ev);
+                    menu.Items.Add(patch);
+
+                    var assume = new MenuItem()
+                    {
+                        Header = App.Text("FileCM.AssumeUnchanged"),
+                        Icon = this.CreateMenuIcon("Icons.File.Ignore"),
+                        IsVisible = single.WorkTree != Models.ChangeState.Untracked,
+                    };
+                    assume.Click += async (_, ev) =>
+                    {
+                        var log = repo.CreateLog("Assume File Unchanged");
+                        await new Commands.AssumeUnchanged(repo.FullPath, single.Path, true).Use(log).ExecAsync();
+                        log.Complete();
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(assume);
+                    menu.Items.Add(new MenuItem() { Header = "-" });
+
+                    AddHistoryAndBlame(menu, repo, single);
+                    AddCopyItems(menu, repo, single.Path, fullPath);
+                }
+                else
                 {
-                    await wc.StageChangesAsync(wc.VisibleUnstaged, null);
-                    ev.Handled = true;
-                };
-                menu.Items.Add(stageAll);
+                    var stage = new MenuItem() { Header = App.Text("FileCM.StageMulti", changes.Count) };
+                    stage.Click += async (_, ev) =>
+                    {
+                        await wc.StageChangesAsync(changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(stage);
 
-                menu.Items.Add(new MenuItem() { Header = "-" });
+                    var stageAll = new MenuItem() { Header = App.Text("WorkingCopy.Unstaged.StageAll") };
+                    stageAll.Click += async (_, ev) =>
+                    {
+                        await wc.StageChangesAsync(wc.VisibleUnstaged, null);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(stageAll);
+                    menu.Items.Add(new MenuItem() { Header = "-" });
 
-                var discard = new MenuItem() { Header = App.Text("FileCM.Discard") };
-                discard.Click += (_, ev) =>
-                {
-                    wc.Discard(selection.Changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
-                    ev.Handled = true;
-                };
-                menu.Items.Add(discard);
+                    var discard = new MenuItem() { Header = App.Text("FileCM.DiscardMulti", changes.Count) };
+                    discard.Click += (_, ev) =>
+                    {
+                        wc.Discard(changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(discard);
 
-                var stash = new MenuItem() { Header = App.Text("FileCM.Stash") };
-                stash.Click += (_, ev) =>
-                {
-                    if (repo.CanCreatePopup())
-                        repo.ShowPopup(new ViewModels.StashChanges(repo, selection.Changes));
-                    ev.Handled = true;
-                };
-                menu.Items.Add(stash);
+                    var stash = new MenuItem() { Header = App.Text("FileCM.StashMulti", changes.Count) };
+                    stash.Click += (_, ev) =>
+                    {
+                        if (repo.CanCreatePopup())
+                            repo.ShowPopup(new ViewModels.StashChanges(repo, changes));
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(stash);
+                }
 
                 menu.Open(ctl);
                 e.Handled = true;
@@ -427,30 +626,291 @@ namespace SourceGit.Views
 
         private void OnSidebarStagedContextRequested(object sender, ContextRequestedEventArgs e)
         {
-            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedStaged: { Count: > 0 } selection } wc } &&
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedStaged: { Count: > 0 } selection } wc } repo &&
                 sender is Control ctl)
             {
                 var menu = new ContextMenu();
+                var changes = selection.Changes;
+                var single = changes.Count == 1 && !selection.HasFolder ? changes[0] : null;
 
-                var unstage = new MenuItem() { Header = App.Text("FileCM.Unstage") };
-                unstage.Click += async (_, ev) =>
+                if (single != null)
                 {
-                    await wc.UnstageChangesAsync(selection.Changes, SidebarStagedChangesView.GetNextChangeWithoutSelection());
-                    ev.Handled = true;
-                };
-                menu.Items.Add(unstage);
+                    var fullPath = Native.OS.GetAbsPath(repo.FullPath, single.Path);
+                    TryAddOpenFileItem(menu, fullPath);
 
-                var unstageAll = new MenuItem() { Header = App.Text("WorkingCopy.Staged.UnstageAll") };
-                unstageAll.Click += async (_, ev) =>
+                    var explore = new MenuItem()
+                    {
+                        Header = App.Text("RevealFile"),
+                        Icon = this.CreateMenuIcon("Icons.Explore"),
+                        IsEnabled = Path.Exists(fullPath),
+                    };
+                    explore.Click += (_, ev) =>
+                    {
+                        Native.OS.OpenInFileManager(fullPath);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(explore);
+                    menu.Items.Add(new MenuItem() { Header = "-" });
+
+                    var unstage = new MenuItem()
+                    {
+                        Header = App.Text("FileCM.Unstage"),
+                        Icon = this.CreateMenuIcon("Icons.File.Remove"),
+                        Tag = "Enter/Space",
+                    };
+                    unstage.Click += async (_, ev) =>
+                    {
+                        await wc.UnstageChangesAsync(changes, SidebarStagedChangesView.GetNextChangeWithoutSelection());
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(unstage);
+
+                    var unstageAll = new MenuItem() { Header = App.Text("WorkingCopy.Staged.UnstageAll") };
+                    unstageAll.Click += async (_, ev) =>
+                    {
+                        await wc.UnstageChangesAsync(wc.VisibleStaged, null);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(unstageAll);
+                    menu.Items.Add(new MenuItem() { Header = "-" });
+
+                    AddHistoryAndBlame(menu, repo, single);
+                    AddCopyItems(menu, repo, single.Path, fullPath);
+                }
+                else
                 {
-                    await wc.UnstageChangesAsync(wc.VisibleStaged, null);
-                    ev.Handled = true;
-                };
-                menu.Items.Add(unstageAll);
+                    var unstage = new MenuItem() { Header = App.Text("FileCM.UnstageMulti", changes.Count) };
+                    unstage.Click += async (_, ev) =>
+                    {
+                        await wc.UnstageChangesAsync(changes, SidebarStagedChangesView.GetNextChangeWithoutSelection());
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(unstage);
+
+                    var unstageAll = new MenuItem() { Header = App.Text("WorkingCopy.Staged.UnstageAll") };
+                    unstageAll.Click += async (_, ev) =>
+                    {
+                        await wc.UnstageChangesAsync(wc.VisibleStaged, null);
+                        ev.Handled = true;
+                    };
+                    menu.Items.Add(unstageAll);
+                }
 
                 menu.Open(ctl);
                 e.Handled = true;
             }
+        }
+
+        private void OnWorkingCopyFileRowContextRequested(object sender, ContextRequestedEventArgs e)
+        {
+            if (DataContext is not ViewModels.Repository repo ||
+                sender is not Grid { DataContext: ViewModels.WorkingCopyFileRow row } grid)
+                return;
+
+            var menu = new ContextMenu();
+            if (row.IsFolder)
+            {
+                var explore = new MenuItem()
+                {
+                    Header = App.Text("RevealFile"),
+                    Icon = this.CreateMenuIcon("Icons.Explore"),
+                    IsEnabled = Directory.Exists(row.FullPath),
+                };
+                explore.Click += (_, ev) =>
+                {
+                    Native.OS.OpenInFileManager(row.FullPath);
+                    ev.Handled = true;
+                };
+                menu.Items.Add(explore);
+
+                var history = new MenuItem()
+                {
+                    Header = App.Text("DirHistories"),
+                    Icon = this.CreateMenuIcon("Icons.Histories"),
+                };
+                history.Click += (_, ev) =>
+                {
+                    this.ShowWindow(new ViewModels.DirHistories(repo, row.Path));
+                    ev.Handled = true;
+                };
+                menu.Items.Add(history);
+                menu.Items.Add(new MenuItem() { Header = "-" });
+
+                var collapse = new MenuItem() { Header = "全部折叠" };
+                collapse.Click += (_, ev) =>
+                {
+                    repo.CollapseAllWorkingCopyFileRows();
+                    ev.Handled = true;
+                };
+                menu.Items.Add(collapse);
+            }
+            else
+            {
+                TryAddOpenFileItem(menu, row.FullPath);
+
+                var explore = new MenuItem()
+                {
+                    Header = App.Text("RevealFile"),
+                    Icon = this.CreateMenuIcon("Icons.Explore"),
+                    IsEnabled = System.IO.File.Exists(row.FullPath),
+                };
+                explore.Click += (_, ev) =>
+                {
+                    Native.OS.OpenInFileManager(row.FullPath);
+                    ev.Handled = true;
+                };
+                menu.Items.Add(explore);
+                menu.Items.Add(new MenuItem() { Header = "-" });
+
+                AddHistoryAndBlame(menu, repo, row.Path);
+                AddCopyItems(menu, repo, row.Path, row.FullPath);
+            }
+
+            menu.Open(grid);
+            e.Handled = true;
+        }
+
+        private void TryAddOpenFileItem(ContextMenu menu, string fullpath)
+        {
+            var openWith = new MenuItem()
+            {
+                Header = App.Text("Open"),
+                Icon = this.CreateMenuIcon("Icons.OpenWith"),
+                IsEnabled = System.IO.File.Exists(fullpath),
+            };
+
+            if (openWith.IsEnabled)
+            {
+                var defaultEditor = new MenuItem()
+                {
+                    Header = App.Text("Open.SystemDefaultEditor"),
+                    Tag = OperatingSystem.IsMacOS() ? "⌘+O" : "Ctrl+O",
+                };
+                defaultEditor.Click += (_, ev) =>
+                {
+                    Native.OS.OpenWithDefaultEditor(fullpath);
+                    ev.Handled = true;
+                };
+                openWith.Items.Add(defaultEditor);
+
+                var tools = Native.OS.ExternalTools;
+                if (tools.Count > 0)
+                {
+                    openWith.Items.Add(new MenuItem() { Header = "-" });
+                    foreach (var tool in tools)
+                    {
+                        var item = new MenuItem()
+                        {
+                            Header = tool.Name,
+                            Icon = new Image { Width = 16, Height = 16, Source = tool.IconImage },
+                        };
+                        item.Click += (_, ev) =>
+                        {
+                            tool.Launch(fullpath.Quoted());
+                            ev.Handled = true;
+                        };
+                        openWith.Items.Add(item);
+                    }
+                }
+            }
+
+            menu.Items.Add(openWith);
+        }
+
+        private void AddHistoryAndBlame(ContextMenu menu, ViewModels.Repository repo, Models.Change change)
+        {
+            if (change != null)
+                AddHistoryAndBlame(menu, repo, change.Path);
+        }
+
+        private void AddHistoryAndBlame(ContextMenu menu, ViewModels.Repository repo, string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            var history = new MenuItem()
+            {
+                Header = App.Text("FileHistory"),
+                Icon = this.CreateMenuIcon("Icons.Histories"),
+            };
+            history.Click += (_, ev) =>
+            {
+                this.ShowWindow(new ViewModels.FileHistories(repo.FullPath, path));
+                ev.Handled = true;
+            };
+            menu.Items.Add(history);
+
+            var blame = new MenuItem()
+            {
+                Header = App.Text("Blame") + " (HEAD-only)",
+                Icon = this.CreateMenuIcon("Icons.Blame"),
+            };
+            blame.Click += async (_, ev) =>
+            {
+                var commit = await new Commands.QuerySingleCommit(repo.FullPath, "HEAD").GetResultAsync();
+                this.ShowWindow(new ViewModels.Blame(repo.FullPath, path, commit));
+                ev.Handled = true;
+            };
+            menu.Items.Add(blame);
+            menu.Items.Add(new MenuItem() { Header = "-" });
+        }
+
+        private void AddCopyItems(ContextMenu menu, ViewModels.Repository repo, string path, string fullPath)
+        {
+            var copy = new MenuItem()
+            {
+                Header = App.Text("CopyPath"),
+                Icon = this.CreateMenuIcon("Icons.Copy"),
+                Tag = OperatingSystem.IsMacOS() ? "⌘+C" : "Ctrl+C",
+            };
+            copy.Click += async (_, ev) =>
+            {
+                await this.CopyTextAsync(path);
+                ev.Handled = true;
+            };
+            menu.Items.Add(copy);
+
+            var copyFull = new MenuItem()
+            {
+                Header = App.Text("CopyFullPath"),
+                Icon = this.CreateMenuIcon("Icons.Copy"),
+                Tag = OperatingSystem.IsMacOS() ? "⌘+⇧+C" : "Ctrl+Shift+C",
+            };
+            copyFull.Click += async (_, ev) =>
+            {
+                await this.CopyTextAsync(fullPath);
+                ev.Handled = true;
+            };
+            menu.Items.Add(copyFull);
+        }
+
+        private async System.Threading.Tasks.Task SaveChangesToPatchAsync(
+            ViewModels.Repository repo,
+            ViewModels.WorkingCopy wc,
+            List<Models.Change> changes,
+            RoutedEventArgs e)
+        {
+            var storageProvider = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storageProvider == null)
+                return;
+
+            var options = new FilePickerSaveOptions();
+            options.Title = App.Text("FileCM.SaveAsPatch");
+            options.DefaultExtension = ".patch";
+            options.FileTypeChoices = [new FilePickerFileType("Patch File") { Patterns = ["*.patch"] }];
+
+            try
+            {
+                var storageFile = await storageProvider.SaveFilePickerAsync(options);
+                if (storageFile != null)
+                    await wc.SaveChangesToPatchAsync(changes, true, storageFile.Path.LocalPath);
+            }
+            catch (Exception exception)
+            {
+                repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
+            }
+
+            e.Handled = true;
         }
 
         private async void OnSidebarUnstagedChangeDoubleTapped(object _, RoutedEventArgs e)
@@ -521,7 +981,7 @@ namespace SourceGit.Views
             {
                 await repo.ViewWorkingCopyFileAsync(row.Path);
                 if (repo.WorkingCopyFileContent != null)
-                    ShowFileContentPane();
+                    repo.ShowWorkingCopyFilePreview(row.Path);
             }
         }
 
@@ -548,8 +1008,7 @@ namespace SourceGit.Views
             if (change == null || selection.HasFolder)
                 return;
 
-            repo.PreviewWorkingCopyChange(change);
-            ShowFileContentPane();
+            repo.ShowWorkingCopyDiffPreview(change.Path);
         }
 
         private async void OnWorkingCopyFileSearchResultTapped(object sender, TappedEventArgs e)
@@ -601,27 +1060,19 @@ namespace SourceGit.Views
 
         private void ShowFileContentPane()
         {
-            if (_isFileContentPaneVisible)
-                return;
-
-            var column = MainBody.ColumnDefinitions[2];
-            column.MinWidth = 200;
-            column.Width = new GridLength(_filePaneWidth);
-            IsFileContentPaneVisible = true;
+            if (DataContext is ViewModels.Repository repo)
+                repo.ShowWorkingCopyFilePreview(repo.WorkingCopyFilePath);
         }
 
         private void HideFileContentPane()
         {
-            if (!_isFileContentPaneVisible)
-                return;
+            if (DataContext is ViewModels.Repository repo)
+                repo.HideMainPreview();
+        }
 
-            var column = MainBody.ColumnDefinitions[2];
-            if (column.Width.GridUnitType == GridUnitType.Pixel)
-                _filePaneWidth = Math.Max(200, column.Width.Value);
-
-            column.MinWidth = 0;
-            column.Width = new GridLength(0);
-            IsFileContentPaneVisible = false;
+        public void ClosePreview()
+        {
+            HideFileContentPane();
         }
 
         private void OnLeftSidebarRowsChanged(object _, RoutedEventArgs e)
@@ -933,6 +1384,23 @@ namespace SourceGit.Views
             }
         }
 
+        public void ToggleSidebar()
+        {
+            if (_isSidebarCollapsed)
+            {
+                _isSidebarCollapsed = false;
+                SidebarMinWidth = 200;
+                SidebarWidth = new GridLength(_expandedSidebarWidth, GridUnitType.Pixel);
+            }
+            else
+            {
+                _expandedSidebarWidth = Math.Max(200, SidebarWidth.Value);
+                _isSidebarCollapsed = true;
+                SidebarMinWidth = 0;
+                SidebarWidth = new GridLength(0);
+            }
+        }
+
         private void CalculateSidebarWidth()
         {
             var layout = ViewModels.Preferences.Instance.Layout;
@@ -954,13 +1422,16 @@ namespace SourceGit.Views
         }
 
         private bool _isChangesSidebarVisible = false;
+        private bool _isInfoSidebarVisible = false;
         private bool _isFileSidebarVisible = true;
         private bool _isGitSidebarVisible = false;
-        private bool _isFileContentPaneVisible = false;
-        private double _filePaneWidth = 360;
+        private bool _isSidebarCollapsed = false;
+        private double _expandedSidebarWidth = 300;
         private bool _isNormalSidebarVisible = true;
         private bool _isCommitSearchPanelVisible = false;
         private double _sidebarMinWidth = 200;
         private GridLength _sidebarWidth;
+        private ViewModels.Repository _subscribedRepo = null;
+        private ViewModels.CommitDetail _subscribedDetail = null;
     }
 }

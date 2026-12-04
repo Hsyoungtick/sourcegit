@@ -16,6 +16,13 @@
 
   <Grid ColumnDefinitions="*,Auto,0,*">
     <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="4,0,0,0">
+      <Button Classes="icon_button" Width="32" Click="OnToggleLeftSidebar" ToolTip.Tip="折叠 / 展开左侧边栏">
+        <Path Width="14" Height="14"
+              Data="{StaticResource Icons.CollapseToBottom}"
+              RenderTransformOrigin="50%,50%"
+              RenderTransform="rotate(90deg)"/>
+      </Button>
+
       <Button Classes="icon_button" Width="32" Click="OpenWithExternalTools" ToolTip.Tip="{DynamicResource Text.Repository.OpenWithExternalTools}">
         <Path Width="14" Height="14" Data="{StaticResource Icons.OpenWith}"/>
       </Button>
@@ -180,13 +187,14 @@
       <ToggleButton Grid.Column="4"
                     Classes="line_path"
                     Width="32"
+                    IsVisible="False"
                     IsChecked="{Binding Histories.IsCollapseDetails, Mode=TwoWay}">
-        <ToggleButton.IsVisible>
+        <!--
           <MultiBinding Converter="{x:Static BoolConverters.And}">
             <Binding Path="IsDashboardVisible" Mode="OneWay"/>
             <Binding Source="{x:Static vm:Preferences.Instance}" Path="UseTwoColumnsLayoutInHistories" Mode="OneWay"/>
           </MultiBinding>
-        </ToggleButton.IsVisible>
+        -->
 
         <ToolTip.Tip>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -205,6 +213,15 @@
               RenderTransformOrigin="50%,50%"
               RenderTransform="rotate(270deg)"/>
       </ToggleButton>
+
+      <Button Grid.Column="4"
+              Classes="icon_button"
+              Width="32"
+              IsVisible="False"
+              Click="OnOpenConfigure"
+              ToolTip.Tip="{DynamicResource Text.Repository.Configure}">
+        <Path Width="14" Height="14" Data="{StaticResource Icons.Settings}"/>
+      </Button>
     </Grid>
   </Grid>
 </UserControl>

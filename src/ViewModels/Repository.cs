@@ -118,6 +118,7 @@ namespace SourceGit.ViewModels
                         WorkingCopyFileRowList.Add(row);
                 }
 
+                ApplyWorkingCopyFileStatuses(WorkingCopyFileRowList);
                 return WorkingCopyFileRowList;
             }
         }
@@ -152,6 +153,7 @@ namespace SourceGit.ViewModels
                 row.IsExpanded = true;
 
                 var children = WorkingCopyFileLoader.Load(row.FullPath, row.Path, row.Depth + 1);
+                ApplyWorkingCopyFileStatuses(children);
                 for (var i = 0; i < children.Count; i++)
                     WorkingCopyFileRowList.Insert(idx + 1 + i, children[i]);
             }
@@ -163,6 +165,97 @@ namespace SourceGit.ViewModels
             _workingCopyFileRowsLoaded = true;
             foreach (var row in WorkingCopyFileLoader.Load(FullPath, string.Empty, 0))
                 WorkingCopyFileRowList.Add(row);
+
+            ApplyWorkingCopyFileStatuses(WorkingCopyFileRowList);
+        }
+
+        private void ApplyWorkingCopyFileStatuses(IEnumerable<WorkingCopyFileRow> rows)
+        {
+            var changes = new Dictionary<string, Models.Change>(StringComparer.Ordinal);
+            if (WorkingCopy?.VisibleUnstaged != null)
+            {
+                foreach (var change in WorkingCopy.VisibleUnstaged)
+                    changes[change.Path] = change;
+            }
+
+            if (WorkingCopy?.VisibleStaged != null)
+            {
+                foreach (var change in WorkingCopy.VisibleStaged)
+                {
+                    if (!changes.ContainsKey(change.Path))
+                        changes[change.Path] = change;
+                }
+            }
+
+            var folderStatuses = new Dictionary<string, Models.ChangeState>(StringComparer.Ordinal);
+            foreach (var change in changes.Values)
+            {
+                var parent = change.Path;
+                while (true)
+                {
+                    var idx = parent.LastIndexOf('/');
+                    if (idx <= 0)
+                        break;
+
+                    parent = parent.Substring(0, idx);
+                    if (!folderStatuses.TryGetValue(parent, out var current) || GetStatusPriority(change.Index) > GetStatusPriority(current))
+                        folderStatuses[parent] = change.Index;
+                }
+            }
+
+            foreach (var row in rows)
+            {
+                Models.ChangeState state;
+                if (row.IsFolder)
+                {
+                    if (!folderStatuses.TryGetValue(row.Path, out state))
+                        state = Models.ChangeState.None;
+                }
+                else if (changes.TryGetValue(row.Path, out var change))
+                {
+                    state = change.Index;
+                }
+                else
+                {
+                    state = Models.ChangeState.None;
+                }
+
+                if (state == Models.ChangeState.None)
+                {
+                    row.Status = string.Empty;
+                    row.StatusBrush = "Transparent";
+                    row.HasStatus = false;
+                    row.NameBrush = string.Empty;
+                    continue;
+                }
+
+                var (text, brush) = state switch
+                {
+                    Models.ChangeState.Added or Models.ChangeState.Untracked => ("U", "#3FB950"),
+                    Models.ChangeState.Deleted => ("D", "#F85149"),
+                    Models.ChangeState.Renamed or Models.ChangeState.Copied => ("R", "#58A6FF"),
+                    Models.ChangeState.Conflicted => ("!", "#F85149"),
+                    _ => ("M", "#D29922"),
+                };
+
+                row.Status = text;
+                row.StatusBrush = brush;
+                row.HasStatus = true;
+                row.NameBrush = brush;
+            }
+        }
+
+        private static int GetStatusPriority(Models.ChangeState state)
+        {
+            return state switch
+            {
+                Models.ChangeState.Conflicted => 5,
+                Models.ChangeState.Deleted => 4,
+                Models.ChangeState.Modified or Models.ChangeState.TypeChanged => 3,
+                Models.ChangeState.Renamed or Models.ChangeState.Copied => 2,
+                Models.ChangeState.Added or Models.ChangeState.Untracked => 1,
+                _ => 0,
+            };
         }
 
         public ObservableCollection<WorkingCopyFileSearchResult> WorkingCopyFileSearchResults
@@ -194,10 +287,70 @@ namespace SourceGit.ViewModels
             private set => SetProperty(ref _workingCopyFilePath, value);
         }
 
+        public string AICommitMessageStatus
+        {
+            get => _aiCommitMessageStatus;
+            set => SetProperty(ref _aiCommitMessageStatus, value);
+        }
+
         public object WorkingCopyFileContent
         {
             get => _workingCopyFileContent;
             private set => SetProperty(ref _workingCopyFileContent, value);
+        }
+
+        public bool IsMainPreviewVisible
+        {
+            get => _isMainPreviewVisible;
+            private set => SetProperty(ref _isMainPreviewVisible, value);
+        }
+
+        public bool IsMainPreviewFile
+        {
+            get => _isMainPreviewFile;
+            private set => SetProperty(ref _isMainPreviewFile, value);
+        }
+
+        public object MainPreviewDiffContext
+        {
+            get => _mainPreviewDiffContext;
+            private set => SetProperty(ref _mainPreviewDiffContext, value);
+        }
+
+        public void ShowWorkingCopyFilePreview(string path)
+        {
+            WorkingCopyFilePath = path ?? string.Empty;
+            IsMainPreviewFile = true;
+            IsMainPreviewVisible = true;
+        }
+
+        public void ShowWorkingCopyDiffPreview(string path)
+        {
+            WorkingCopyFilePath = path ?? string.Empty;
+            MainPreviewDiffContext = WorkingCopy.DetailContext;
+            IsMainPreviewFile = false;
+            IsMainPreviewVisible = true;
+        }
+
+        public void ShowCommitFilePreview(string path, object content)
+        {
+            WorkingCopyFilePath = path ?? string.Empty;
+            WorkingCopyFileContent = content;
+            IsMainPreviewFile = true;
+            IsMainPreviewVisible = true;
+        }
+
+        public void ShowCommitDiffPreview(string path, object diffContext)
+        {
+            WorkingCopyFilePath = path ?? string.Empty;
+            MainPreviewDiffContext = diffContext;
+            IsMainPreviewFile = false;
+            IsMainPreviewVisible = true;
+        }
+
+        public void HideMainPreview()
+        {
+            IsMainPreviewVisible = false;
         }
 
         public void PreviewWorkingCopyChange(Models.Change change)
@@ -1730,6 +1883,7 @@ namespace SourceGit.ViewModels
 
                     _workingCopy.SetData(changes);
                     LocalChangesCount = changes.Count;
+                    OnPropertyChanged(nameof(WorkingCopyFileRows));
                     OnPropertyChanged(nameof(InProgressContext));
                     GetOwnerPage()?.ChangeDirtyState(Models.DirtyState.HasLocalChanges, changes.Count == 0);
                 });
@@ -2336,7 +2490,11 @@ namespace SourceGit.ViewModels
         private bool _workingCopyFileRowsLoaded = false;
         private string _workingCopyFileFilter = string.Empty;
         private string _workingCopyFilePath = string.Empty;
+        private string _aiCommitMessageStatus = string.Empty;
         private object _workingCopyFileContent = null;
+        private bool _isMainPreviewVisible = false;
+        private bool _isMainPreviewFile = false;
+        private object _mainPreviewDiffContext = null;
         private CancellationTokenSource _workingCopyFileSearchCts = null;
         private WorkingCopy _workingCopy = null;
         private StashesPage _stashesPage = null;

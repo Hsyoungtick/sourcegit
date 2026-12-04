@@ -19,12 +19,40 @@ namespace SourceGit.ViewModels
         public int Depth { get; init; } = 0;
         public bool IsFolder { get; init; } = false;
 
+        public string Status
+        {
+            get => _status;
+            set => SetProperty(ref _status, value);
+        }
+
+        public string StatusBrush
+        {
+            get => _statusBrush;
+            set => SetProperty(ref _statusBrush, value);
+        }
+
+        public bool HasStatus
+        {
+            get => _hasStatus;
+            set => SetProperty(ref _hasStatus, value);
+        }
+
+        public string NameBrush
+        {
+            get => _nameBrush;
+            set => SetProperty(ref _nameBrush, value);
+        }
+
         public bool IsExpanded
         {
             get => _isExpanded;
             set => SetProperty(ref _isExpanded, value);
         }
 
+        private string _status = string.Empty;
+        private string _statusBrush = "Transparent";
+        private bool _hasStatus = false;
+        private string _nameBrush = string.Empty;
         private bool _isExpanded = false;
     }
 
