@@ -522,6 +522,14 @@ namespace SourceGit.Views
             }
         }
 
+        private void ToggleHistoriesDetailsPanel(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { IsDashboardVisible: true } repo)
+                repo.Histories.IsCollapseDetails = !repo.Histories.IsCollapseDetails;
+
+            e.Handled = true;
+        }
+
         private void NavigateToHead(object sender, RoutedEventArgs e)
         {
             if (DataContext is ViewModels.Repository { CurrentBranch: { } head } repo)

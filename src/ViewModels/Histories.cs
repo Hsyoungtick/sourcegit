@@ -183,14 +183,37 @@ namespace SourceGit.ViewModels
 
         public GridLength LeftArea
         {
-            get => _leftArea;
-            set => SetProperty(ref _leftArea, value);
+            get => IsHorizontalDetailsCollapsed ? new GridLength(1, GridUnitType.Star) : _leftArea;
+            set
+            {
+                if (!IsHorizontalDetailsCollapsed)
+                    SetProperty(ref _leftArea, value);
+            }
         }
 
         public GridLength RightArea
         {
-            get => _rightArea;
-            set => SetProperty(ref _rightArea, value);
+            get => IsHorizontalDetailsCollapsed ? new GridLength(0, GridUnitType.Pixel) : _rightArea;
+            set
+            {
+                if (!IsHorizontalDetailsCollapsed)
+                    SetProperty(ref _rightArea, value);
+            }
+        }
+
+        public GridLength DetailsPanelSplitterWidth
+        {
+            get => IsHorizontalDetailsCollapsed ? new GridLength(0, GridUnitType.Pixel) : new GridLength(3, GridUnitType.Pixel);
+        }
+
+        public double DetailsPanelMinWidth
+        {
+            get => IsHorizontalDetailsCollapsed ? 0 : 100;
+        }
+
+        public bool IsDetailsContentVisible
+        {
+            get => !IsHorizontalDetailsCollapsed;
         }
 
         public GridLength TopArea
@@ -217,7 +240,7 @@ namespace SourceGit.ViewModels
 
         public bool IsOpenAsStandaloneVisible
         {
-            get => DetailContext is CommitDetail or RevisionCompare;
+            get => !IsHorizontalDetailsCollapsed && DetailContext is CommitDetail or RevisionCompare;
         }
 
         public bool IsCollapseDetails
@@ -225,12 +248,23 @@ namespace SourceGit.ViewModels
             get => _isCollapseDetails;
             set
             {
-                if (!Preferences.Instance.UseTwoColumnsLayoutInHistories && SetProperty(ref _isCollapseDetails, value))
+                if (SetProperty(ref _isCollapseDetails, value))
                 {
                     OnPropertyChanged(nameof(TopArea));
                     OnPropertyChanged(nameof(BottomArea));
+                    OnPropertyChanged(nameof(LeftArea));
+                    OnPropertyChanged(nameof(RightArea));
+                    OnPropertyChanged(nameof(DetailsPanelSplitterWidth));
+                    OnPropertyChanged(nameof(DetailsPanelMinWidth));
+                    OnPropertyChanged(nameof(IsDetailsContentVisible));
+                    OnPropertyChanged(nameof(IsOpenAsStandaloneVisible));
                 }
             }
+        }
+
+        private bool IsHorizontalDetailsCollapsed
+        {
+            get => _isCollapseDetails && Preferences.Instance.UseTwoColumnsLayoutInHistories;
         }
 
         public Histories(Repository repo)
@@ -238,6 +272,16 @@ namespace SourceGit.ViewModels
             _repo = repo;
             _commitDetailSharedData = new CommitDetailSharedData();
             _searchCommitContext = new SearchCommitContext(repo.FullPath, this);
+        }
+
+        public void OnLayoutChanged()
+        {
+            OnPropertyChanged(nameof(LeftArea));
+            OnPropertyChanged(nameof(RightArea));
+            OnPropertyChanged(nameof(DetailsPanelSplitterWidth));
+            OnPropertyChanged(nameof(DetailsPanelMinWidth));
+            OnPropertyChanged(nameof(IsDetailsContentVisible));
+            OnPropertyChanged(nameof(IsOpenAsStandaloneVisible));
         }
 
         public bool HasShowFlag(Models.HistoryShowFlags flag)

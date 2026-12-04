@@ -125,9 +125,10 @@
       <Button Width="0" Height="0" Click="PushDirectlyByHotKey" IsVisible="False" HotKey="{OnPlatform Ctrl+Shift+Up, macOS=⌘+Shift+Up}"/>
       <Button Width="0" Height="0" Click="PullDirectlyByHotKey" IsVisible="False" IsEnabled="{Binding !IsBare}" HotKey="{OnPlatform Ctrl+Shift+Down, macOS=⌘+Shift+Down}"/>
       <Button Width="0" Height="0" Click="FetchDirectlyByHotKey" IsVisible="False" HotKey="{OnPlatform Ctrl+Down, macOS=⌘+Down}"/>
+      <Button Width="0" Height="0" Click="ToggleHistoriesDetailsPanel" IsVisible="False" HotKey="{OnPlatform Ctrl+J, macOS=⌘+J}"/>
     </StackPanel>
 
-    <Grid Grid.Column="3" HorizontalAlignment="Right" ColumnDefinitions="Auto,*,32,32,6">
+    <Grid Grid.Column="3" HorizontalAlignment="Right" ColumnDefinitions="Auto,*,32,32,Auto,6">
       <Path Grid.Column="0"
             Width="13" Height="13"
             Margin="18,0,0,0"
@@ -164,6 +165,34 @@
         
         <Path Width="14" Height="14"
               Data="{StaticResource Icons.Magic}"/>
+      </ToggleButton>
+
+      <ToggleButton Grid.Column="4"
+                    Classes="line_path"
+                    Width="32"
+                    IsChecked="{Binding Histories.IsCollapseDetails, Mode=TwoWay}">
+        <ToggleButton.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsDashboardVisible" Mode="OneWay"/>
+            <Binding Source="{x:Static vm:Preferences.Instance}" Path="UseTwoColumnsLayoutInHistories" Mode="OneWay"/>
+          </MultiBinding>
+        </ToggleButton.IsVisible>
+
+        <ToolTip.Tip>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{DynamicResource Text.CommitDetail.CollapseToBottom}" VerticalAlignment="Center"/>
+            <TextBlock Margin="16,0,0,0"
+                       Text="{OnPlatform Ctrl+J, macOS=⌘+J}"
+                       Foreground="{DynamicResource MenuFlyoutItemKeyboardAcceleratorTextForeground}"
+                       FontSize="11"
+                       VerticalAlignment="Center"/>
+          </StackPanel>
+        </ToolTip.Tip>
+
+        <Path Width="14" Height="14"
+              Data="{StaticResource Icons.CollapseToBottom}"
+              RenderTransformOrigin="50%,50%"
+              RenderTransform="rotate(270deg)"/>
       </ToggleButton>
     </Grid>
   </Grid>

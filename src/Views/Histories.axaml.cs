@@ -36,8 +36,14 @@ namespace SourceGit.Views
         {
             base.OnPropertyChanged(change);
 
-            if (change.Property == UseHorizontalProperty && IsLoaded)
-                RefreshLayout();
+            if (change.Property == UseHorizontalProperty)
+            {
+                if (DataContext is ViewModels.Histories vm)
+                    vm.OnLayoutChanged();
+
+                if (IsLoaded)
+                    RefreshLayout();
+            }
         }
 
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

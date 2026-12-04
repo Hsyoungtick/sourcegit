@@ -19,8 +19,8 @@
 
     <v:HistoriesLayout.ColumnDefinitions>
       <ColumnDefinition Width="{Binding LeftArea, Mode=TwoWay}" MinWidth="100"/>
-      <ColumnDefinition Width="3"/>
-      <ColumnDefinition Width="{Binding RightArea, Mode=TwoWay}" MinWidth="100"/>
+      <ColumnDefinition Width="{Binding DetailsPanelSplitterWidth, Mode=OneWay}"/>
+      <ColumnDefinition Width="{Binding RightArea, Mode=TwoWay}" MinWidth="{Binding DetailsPanelMinWidth, Mode=OneWay}"/>
     </v:HistoriesLayout.ColumnDefinitions>
 
     <Grid Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3">
@@ -310,7 +310,8 @@
                   IsEnabled="{Binding #ThisControl.IsDetailsPanelExpanded, Mode=OneWay}"/>
 
     <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" >
-      <ContentControl Content="{Binding DetailContext, Mode=OneWay}">
+      <ContentControl Content="{Binding DetailContext, Mode=OneWay}"
+                      IsVisible="{Binding IsDetailsContentVisible, Mode=OneWay}">
         <ContentControl.DataTemplates>
           <DataTemplate DataType="m:Null">
             <TabControl Padding="0,4">
@@ -447,7 +448,6 @@
         <ToggleButton Classes="line_path"
                       Width="28" Height="28"
                       Padding="0"
-                      HotKey="{OnPlatform Ctrl+J, macOS=⌘+J}"
                       IsChecked="{Binding IsCollapseDetails, Mode=TwoWay}"
                       IsVisible="{Binding Source={x:Static vm:Preferences.Instance}, Path=UseTwoColumnsLayoutInHistories, Mode=OneWay, Converter={x:Static BoolConverters.Not}}">
           <ToolTip.Tip>
