@@ -145,7 +145,7 @@
                                               InlineCodeForeground="{DynamicResource Brush.InlineCodeFG}"
                                               Foreground="{DynamicResource Brush.FG1}"
                                               LinkForeground="{DynamicResource Brush.Link}"
-                                              Subject="{Binding Subject}"
+                                              Subject="{Binding DisplaySubject}"
                                               IssueTrackers="{Binding $parent[v:Histories].IssueTrackers}"
                                               FontWeight="{Binding IsCurrentHead, Converter={x:Static c:BoolConverters.IsBoldToFontWeight}}"
                                               Opacity="{Binding IsMerged, Converter={x:Static c:BoolConverters.IsMergedToOpacity}}"/>
@@ -348,6 +348,7 @@
                     <TextBlock Classes="tab_header" Text="{DynamicResource Text.CommitDetail.Files}"/>
                   </TabItem.Header>
                 </TabItem>
+
               </TabControl>
           </DataTemplate>
 
@@ -378,6 +379,7 @@
                   <TextBlock Classes="tab_header" Text="{DynamicResource Text.CommitDetail.Files}"/>
                 </TabItem.Header>
               </TabItem>
+
             </TabControl>
           </DataTemplate>
 
@@ -418,6 +420,7 @@
                   <TextBlock Classes="tab_header" Text="{DynamicResource Text.CommitDetail.Files}"/>
                 </TabItem.Header>
               </TabItem>
+
             </TabControl>
           </DataTemplate>
         </ContentControl.DataTemplates>

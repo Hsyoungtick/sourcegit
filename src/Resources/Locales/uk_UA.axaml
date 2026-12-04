@@ -661,4 +661,5 @@
   <x:String x:Key="Text.Worktree.Lock" xml:space="preserve">Заблокувати</x:String>
   <x:String x:Key="Text.Worktree.Remove" xml:space="preserve">Видалити</x:String>
   <x:String x:Key="Text.Worktree.Unlock" xml:space="preserve">Розблокувати</x:String>
+  <x:String x:Key="Text.Repository.Sidebar.CollapseAll" xml:space="preserve">Collapse All</x:String>
 </ResourceDictionary>

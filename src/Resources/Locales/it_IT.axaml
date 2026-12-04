@@ -916,4 +916,5 @@ ${pure_files:N} Come ${files:N}, ma senza cartelle</x:String>
   <x:String x:Key="Text.Worktree.Remove" xml:space="preserve">Rimuovi</x:String>
   <x:String x:Key="Text.Worktree.Unlock" xml:space="preserve">Sblocca</x:String>
   <x:String x:Key="Text.Yes" xml:space="preserve">SÌ</x:String>
+  <x:String x:Key="Text.Repository.Sidebar.CollapseAll" xml:space="preserve">Collapse All</x:String>
 </ResourceDictionary>

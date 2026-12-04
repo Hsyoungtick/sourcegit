@@ -104,5 +104,6 @@
       <v:RevisionFiles Margin="4,0"
                        IsVisible="{Binding #ThisControl.IsDetailsPanelExpanded, Mode=OneWay}"/>
     </TabItem>
+
   </TabControl>
 </UserControl>

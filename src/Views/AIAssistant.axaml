@@ -9,11 +9,11 @@
                     x:DataType="vm:AIAssistant"
                     x:Name="ThisControl"
                     Icon="/App.ico"
-                    Title="{DynamicResource Text.AIAssistant}"
-                    Width="520" Height="400"
+                    Title="AI 助手"
+                    Width="600" Height="400"
                     CanResize="True"
                     WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- TitleBar -->
     <Grid Grid.Row="0" Height="28" IsVisible="{Binding !#ThisControl.UseSystemWindowFrame}">
       <Border Background="{DynamicResource Brush.TitleBar}"
@@ -27,7 +27,7 @@
             IsVisible="{OnPlatform True, macOS=False}"/>
 
       <TextBlock Classes="bold"
-                 Text="{DynamicResource Text.AIAssistant}"
+                 Text="AI 助手"
                  HorizontalAlignment="Center" VerticalAlignment="Center"
                  IsHitTestVisible="False"/>
 
@@ -36,8 +36,15 @@
                         IsVisible="{OnPlatform True, macOS=False}"/>
     </Grid>
 
+    <!-- Process Log Toggle -->
+    <CheckBox Grid.Row="1"
+              Margin="8,4,8,0"
+              Content="显示生成过程"
+              IsVisible="{Binding HasProcessInfo}"
+              IsChecked="{Binding IsProcessVisible, Mode=TwoWay}"/>
+
     <!-- AI response -->
-    <v:AIResponseView Grid.Row="1"
+    <v:AIResponseView Grid.Row="2"
                       Margin="8"
                       BorderThickness="1"
                       BorderBrush="{DynamicResource Brush.Border2}"
@@ -45,10 +52,10 @@
                       Content="{Binding Text}"/>
 
     <!-- Options -->
-    <Grid Grid.Row="2" Margin="8,0,8,8" ColumnDefinitions="Auto,*,18,Auto,Auto">
+    <Grid Grid.Row="3" Margin="8,0,8,8" ColumnDefinitions="Auto,*,18,Auto,Auto,Auto">
       <TextBlock Grid.Column="0"
                  Classes="group_header_label"
-                 Text="{DynamicResource Text.AIAssistant.Model}"/>
+                 Text="模型"/>
 
       <ComboBox Grid.Column="1"
                 Height="28"
@@ -64,18 +71,26 @@
                      IsVisible="{Binding IsGenerating}"/>
 
       <Button Grid.Column="3"
+              Classes="flat"
+              Height="28"
+              Margin="8,0,0,0" Padding="12,0"
+              Content="应用英文"
+              IsEnabled="{Binding ResponseEnglish, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              Click="OnUseEnglishClicked"/>
+
+      <Button Grid.Column="4"
               Classes="flat primary"
               Height="28"
               Margin="8,0" Padding="12,0"
-              Content="{DynamicResource Text.AIAssistant.Use}"
-              IsEnabled="{Binding Response, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-              Click="OnUseClicked"/>
+              Content="应用中文"
+              IsEnabled="{Binding ResponseChinese, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              Click="OnUseChineseClicked"/>
 
-      <Button Grid.Column="4"
+      <Button Grid.Column="5"
               Classes="flat"
               Height="28"
               Padding="12,0"
-              Content="{DynamicResource Text.AIAssistant.Regen}"
+              Content="重新生成"
               IsEnabled="{Binding !IsGenerating}"
               Click="OnRegenClicked"/>
     </Grid>

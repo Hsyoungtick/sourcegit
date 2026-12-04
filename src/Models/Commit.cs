@@ -24,6 +24,28 @@ namespace SourceGit.Models
         public List<string> Parents { get; set; } = new();
         public List<Decorator> Decorators { get; set; } = new();
 
+        public string DisplaySubject => string.IsNullOrEmpty(_translatedSubject) ? Subject : _translatedSubject;
+        public bool HasTranslatedSubject => !string.IsNullOrEmpty(_translatedSubject);
+
+        public void SetTranslatedSubject(string value)
+        {
+            var translated = value ?? string.Empty;
+            if (_translatedSubject == translated)
+                return;
+
+            _translatedSubject = translated;
+            OnPropertyChanged(nameof(DisplaySubject));
+        }
+
+        public void ResetTranslatedSubject()
+        {
+            if (string.IsNullOrEmpty(_translatedSubject))
+                return;
+
+            _translatedSubject = string.Empty;
+            OnPropertyChanged(nameof(DisplaySubject));
+        }
+
         public bool IsMerged { get; set; } = false;
         public int Color { get; set; } = 0;
         public double LeftMargin { get; set; } = 0;
@@ -126,6 +148,7 @@ namespace SourceGit.Models
         }
 
         private bool _isHighlightedInGraph = false;
+        private string _translatedSubject = string.Empty;
     }
 
     public class CommitFullMessage

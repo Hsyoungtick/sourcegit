@@ -988,4 +988,5 @@
   <x:String x:Key="Text.Worktree.Remove" xml:space="preserve">제거</x:String>
   <x:String x:Key="Text.Worktree.Unlock" xml:space="preserve">잠금 해제</x:String>
   <x:String x:Key="Text.Yes" xml:space="preserve">예</x:String>
+  <x:String x:Key="Text.Repository.Sidebar.CollapseAll" xml:space="preserve">모두 접기</x:String>
 </ResourceDictionary>

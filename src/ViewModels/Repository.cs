@@ -1,5 +1,6 @@
-﻿using System;
+﻿﻿﻿﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -104,6 +105,246 @@ namespace SourceGit.ViewModels
         public Histories Histories
         {
             get => _histories;
+        }
+
+        public ObservableCollection<WorkingCopyFileRow> WorkingCopyFileRows
+        {
+            get
+            {
+                if (!_workingCopyFileRowsLoaded)
+                {
+                    _workingCopyFileRowsLoaded = true;
+                    foreach (var row in WorkingCopyFileLoader.Load(FullPath, string.Empty, 0))
+                        WorkingCopyFileRowList.Add(row);
+                }
+
+                return WorkingCopyFileRowList;
+            }
+        }
+
+        public void ToggleWorkingCopyFileRow(WorkingCopyFileRow row)
+        {
+            if (!row.IsFolder)
+                return;
+
+            var idx = WorkingCopyFileRowList.IndexOf(row);
+            if (idx < 0)
+                return;
+
+            if (row.IsExpanded)
+            {
+                row.IsExpanded = false;
+
+                var removeCount = 0;
+                for (var i = idx + 1; i < WorkingCopyFileRowList.Count; i++)
+                {
+                    if (WorkingCopyFileRowList[i].Depth <= row.Depth)
+                        break;
+
+                    removeCount++;
+                }
+
+                for (var i = 0; i < removeCount; i++)
+                    WorkingCopyFileRowList.RemoveAt(idx + 1);
+            }
+            else
+            {
+                row.IsExpanded = true;
+
+                var children = WorkingCopyFileLoader.Load(row.FullPath, row.Path, row.Depth + 1);
+                for (var i = 0; i < children.Count; i++)
+                    WorkingCopyFileRowList.Insert(idx + 1 + i, children[i]);
+            }
+        }
+
+        public void CollapseAllWorkingCopyFileRows()
+        {
+            WorkingCopyFileRowList.Clear();
+            _workingCopyFileRowsLoaded = true;
+            foreach (var row in WorkingCopyFileLoader.Load(FullPath, string.Empty, 0))
+                WorkingCopyFileRowList.Add(row);
+        }
+
+        public ObservableCollection<WorkingCopyFileSearchResult> WorkingCopyFileSearchResults
+        {
+            get;
+        } = new();
+
+        public string WorkingCopyFileFilter
+        {
+            get => _workingCopyFileFilter;
+            set
+            {
+                if (SetProperty(ref _workingCopyFileFilter, value))
+                {
+                    OnPropertyChanged(nameof(IsWorkingCopyFileFiltering));
+                    _ = RefreshWorkingCopyFileSearchAsync();
+                }
+            }
+        }
+
+        public bool IsWorkingCopyFileFiltering
+        {
+            get => !string.IsNullOrEmpty(_workingCopyFileFilter);
+        }
+
+        public string WorkingCopyFilePath
+        {
+            get => _workingCopyFilePath;
+            private set => SetProperty(ref _workingCopyFilePath, value);
+        }
+
+        public object WorkingCopyFileContent
+        {
+            get => _workingCopyFileContent;
+            private set => SetProperty(ref _workingCopyFileContent, value);
+        }
+
+        public void PreviewWorkingCopyChange(Models.Change change)
+        {
+            WorkingCopyFilePath = change?.Path ?? string.Empty;
+        }
+
+        public async Task ViewWorkingCopyFileAsync(string file)
+        {
+            WorkingCopyFilePath = file;
+
+            var fullPath = Native.OS.GetAbsPath(FullPath, file);
+            if (!File.Exists(fullPath))
+            {
+                WorkingCopyFileContent = null;
+                return;
+            }
+
+            try
+            {
+                var decoder = ImageSource.GetDecoder(file);
+                if (decoder != Models.ImageDecoder.None)
+                {
+                    var source = await ImageSource.FromFileAsync(fullPath, decoder);
+                    WorkingCopyFileContent = new Models.RevisionImageFile(file, source.Bitmap, source.Size);
+                    return;
+                }
+
+                var info = new FileInfo(fullPath);
+                if (info.Length > 4 * 1024 * 1024 || IsBinaryFile(fullPath))
+                {
+                    WorkingCopyFileContent = new Models.RevisionTextFile()
+                    {
+                        FileName = file,
+                        Content = $"{App.Text("File.Binary")} ({info.Length} bytes)"
+                    };
+                    return;
+                }
+
+                var content = await File.ReadAllTextAsync(fullPath);
+                WorkingCopyFileContent = new Models.RevisionTextFile() { FileName = file, Content = content };
+            }
+            catch
+            {
+                WorkingCopyFileContent = null;
+            }
+        }
+
+        private async Task RefreshWorkingCopyFileSearchAsync()
+        {
+            _workingCopyFileSearchCts?.Cancel();
+            WorkingCopyFileSearchResults.Clear();
+
+            var filter = _workingCopyFileFilter;
+            if (string.IsNullOrWhiteSpace(filter))
+                return;
+
+            var cts = new CancellationTokenSource();
+            _workingCopyFileSearchCts = cts;
+
+            try
+            {
+                await Task.Delay(200, cts.Token);
+                var results = await Task.Run(() => SearchWorkingCopyFiles(FullPath, filter.Trim(), cts.Token), cts.Token);
+                if (cts.IsCancellationRequested)
+                    return;
+
+                foreach (var result in results)
+                    WorkingCopyFileSearchResults.Add(new WorkingCopyFileSearchResult() { Path = result });
+            }
+            catch (OperationCanceledException)
+            {
+                // Ignore canceled searches.
+            }
+            catch
+            {
+                // Ignore search errors.
+            }
+        }
+
+        private static List<string> SearchWorkingCopyFiles(string root, string filter, CancellationToken token)
+        {
+            var results = new List<string>();
+            var stack = new Stack<(string FullPath, string RelativePath)>();
+            stack.Push((root, string.Empty));
+
+            while (stack.Count > 0 && results.Count < 200)
+            {
+                token.ThrowIfCancellationRequested();
+                var (fullPath, relativePath) = stack.Pop();
+
+                try
+                {
+                    foreach (var dir in Directory.EnumerateDirectories(fullPath))
+                    {
+                        var name = Path.GetFileName(dir);
+                        if (name == ".git")
+                            continue;
+
+                        stack.Push((dir, CombinePath(relativePath, name)));
+                    }
+
+                    foreach (var file in Directory.EnumerateFiles(fullPath))
+                    {
+                        var path = CombinePath(relativePath, Path.GetFileName(file));
+                        if (path.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                        {
+                            results.Add(path);
+                            if (results.Count >= 200)
+                                break;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore folders that cannot be enumerated.
+                }
+            }
+
+            results.Sort(StringComparer.OrdinalIgnoreCase);
+            return results;
+        }
+
+        private static string CombinePath(string parent, string name)
+        {
+            return string.IsNullOrEmpty(parent) ? name : $"{parent}/{name}";
+        }
+
+        private static bool IsBinaryFile(string fullPath)
+        {
+            try
+            {
+                using var stream = File.OpenRead(fullPath);
+                var buffer = new byte[8192];
+                var read = stream.Read(buffer, 0, buffer.Length);
+                for (var i = 0; i < read; i++)
+                {
+                    if (buffer[i] == 0)
+                        return true;
+                }
+
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
         }
 
         public WorkingCopy WorkingCopy
@@ -2091,6 +2332,12 @@ namespace SourceGit.ViewModels
 
         private Models.Watcher _watcher = null;
         private Histories _histories = null;
+        private readonly ObservableCollection<WorkingCopyFileRow> WorkingCopyFileRowList = new();
+        private bool _workingCopyFileRowsLoaded = false;
+        private string _workingCopyFileFilter = string.Empty;
+        private string _workingCopyFilePath = string.Empty;
+        private object _workingCopyFileContent = null;
+        private CancellationTokenSource _workingCopyFileSearchCts = null;
         private WorkingCopy _workingCopy = null;
         private StashesPage _stashesPage = null;
         private int _selectedViewIndex = 0;

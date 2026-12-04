@@ -28,9 +28,11 @@ namespace SourceGit.AI
 
             var userMessageBuilder = new StringBuilder();
             userMessageBuilder
-                .AppendLine("Generate a commit message (follow the rule of conventional commit message) for given git repository.")
+                .AppendLine("Generate a git commit subject (title only) for the given repository changes.")
                 .AppendLine("- Read all given changed files before generating. Only binary files (such as images, audios ...) can be skipped.")
-                .AppendLine("- Output the conventional commit message (with detail changes in list) directly. Do not explain your output nor introduce your answer.")
+                .AppendLine("- Follow the rule of conventional commit message and output only the subject line, without body or bullet lists.")
+                .AppendLine("- Output exactly two lines in this order: the first line in Chinese, the second line in English.")
+                .AppendLine("- Do not explain your output nor introduce your answer. Do not output anything else.")
                 .AppendLine(_service.AdditionalPrompt)
                 .Append("Repository path: ").AppendLine(repo.Quoted())
                 .Append("Current branch: ").AppendLine(currentBranch.Quoted())
@@ -50,7 +52,7 @@ namespace SourceGit.AI
                         if (onUpdate != null)
                         {
                             onUpdate.Invoke(string.Empty);
-                            onUpdate.Invoke("# Assistant");
+                            onUpdate.Invoke("# 助手");
                             if (completion.Content.Count > 0)
                             {
                                 var text = completion.Content[0].Text.ReplaceLineEndings("\n").Trim();
@@ -77,8 +79,8 @@ namespace SourceGit.AI
                             }
 
                             onUpdate.Invoke(string.Empty);
-                            onUpdate.Invoke("# Token Usage");
-                            onUpdate.Invoke($"Total: {completion.Usage.TotalTokenCount}. Input: {completion.Usage.InputTokenCount}. Output: {completion.Usage.OutputTokenCount}");
+                            onUpdate.Invoke("# Token 用量");
+                            onUpdate.Invoke($"总计：{completion.Usage.TotalTokenCount}，输入：{completion.Usage.InputTokenCount}，输出：{completion.Usage.OutputTokenCount}");
                         }
                         break;
                     case ChatFinishReason.Length:

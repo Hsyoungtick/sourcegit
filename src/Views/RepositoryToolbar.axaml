@@ -8,6 +8,12 @@
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="SourceGit.Views.RepositoryToolbar"
              x:DataType="vm:Repository">
+  <UserControl.Styles>
+    <Style Selector="Button.icon_button.translating Path">
+      <Setter Property="Fill" Value="{DynamicResource Brush.Accent}"/>
+    </Style>
+  </UserControl.Styles>
+
   <Grid ColumnDefinitions="*,Auto,0,*">
     <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="4,0,0,0">
       <Button Classes="icon_button" Width="32" Click="OpenWithExternalTools" ToolTip.Tip="{DynamicResource Text.Repository.OpenWithExternalTools}">
@@ -116,6 +122,10 @@
         <Path Width="14" Height="14" Data="{StaticResource Icons.Action}"/>
       </Button>
 
+      <Button x:Name="BtnTranslateCommits" Classes="icon_button" Width="32" Margin="12,0,0,0" Click="OnTranslateCommits" ToolTip.Tip="AI 翻译提交信息">
+        <Path Width="14" Height="14" Data="{StaticResource Icons.AIAssist}"/>
+      </Button>
+
       <Button Classes="icon_button" Width="32" Margin="12,0,0,0" Click="Cleanup" ToolTip.Tip="{DynamicResource Text.Repository.Clean}">
         <Path Width="14" Height="14" Margin="0,1,0,0" Data="{StaticResource Icons.Clean}"/>
       </Button>
@@ -191,6 +201,7 @@
 
         <Path Width="14" Height="14"
               Data="{StaticResource Icons.CollapseToBottom}"
+              Fill="{DynamicResource Brush.FG1}"
               RenderTransformOrigin="50%,50%"
               RenderTransform="rotate(270deg)"/>
       </ToggleButton>

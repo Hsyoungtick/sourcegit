@@ -20,9 +20,9 @@ namespace SourceGit.Views
             protected override void ColorizeLine(DocumentLine line)
             {
                 var content = CurrentContext.Document.GetText(line);
-                if (content.StartsWith("Read changes in file: ", StringComparison.Ordinal))
+                if (content.StartsWith("读取文件变更：", StringComparison.Ordinal))
                 {
-                    ChangeLinePart(line.Offset + 22, line.EndOffset, v =>
+                    ChangeLinePart(line.Offset + 7, line.EndOffset, v =>
                     {
                         v.TextRunProperties.SetForegroundBrush(Brushes.DeepSkyBlue);
                         v.TextRunProperties.SetTextDecorations(TextDecorations.Underline);
@@ -105,7 +105,7 @@ namespace SourceGit.Views
             if (string.IsNullOrEmpty(selected))
                 return;
 
-            var apply = new MenuItem() { Header = App.Text("AIAssistant.Use") };
+            var apply = new MenuItem() { Header = "应用" };
             apply.Icon = this.CreateMenuIcon("Icons.Check");
             apply.Click += (_, ev) =>
             {
@@ -113,7 +113,7 @@ namespace SourceGit.Views
                 ev.Handled = true;
             };
 
-            var copy = new MenuItem() { Header = App.Text("Copy") };
+            var copy = new MenuItem() { Header = "复制" };
             copy.Icon = this.CreateMenuIcon("Icons.Copy");
             copy.Click += async (_, ev) =>
             {
@@ -155,10 +155,19 @@ namespace SourceGit.Views
             (DataContext as ViewModels.AIAssistant)?.Cancel();
         }
 
-        private void OnUseClicked(object sender, RoutedEventArgs e)
+        private void OnUseEnglishClicked(object sender, RoutedEventArgs e)
         {
-            if (DataContext is ViewModels.AIAssistant vm && !string.IsNullOrEmpty(vm.Response))
-                vm.Use(vm.Response);
+            if (DataContext is ViewModels.AIAssistant vm)
+                vm.UseEnglish();
+
+            Close();
+            e.Handled = true;
+        }
+
+        private void OnUseChineseClicked(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.AIAssistant vm)
+                vm.UseChinese();
 
             Close();
             e.Handled = true;

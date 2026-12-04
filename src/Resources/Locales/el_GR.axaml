@@ -1020,4 +1020,5 @@
   <x:String x:Key="Text.Worktree.Remove" xml:space="preserve">Αφαίρεση</x:String>
   <x:String x:Key="Text.Worktree.Unlock" xml:space="preserve">Ξεκλείδωμα</x:String>
   <x:String x:Key="Text.Yes" xml:space="preserve">ΝΑΙ</x:String>
+  <x:String x:Key="Text.Repository.Sidebar.CollapseAll" xml:space="preserve">Collapse All</x:String>
 </ResourceDictionary>

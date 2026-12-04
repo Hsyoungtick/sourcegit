@@ -44,10 +44,28 @@ namespace SourceGit.ViewModels
             private set => SetProperty(ref _text, value);
         }
 
-        public string Response
+        public bool HasProcessInfo => _assistantStart > 0;
+
+        public bool IsProcessVisible
         {
-            get => _response;
-            private set => SetProperty(ref _response, value);
+            get => _isProcessVisible;
+            set
+            {
+                if (SetProperty(ref _isProcessVisible, value))
+                    UpdateText();
+            }
+        }
+
+        public string ResponseEnglish
+        {
+            get => _responseEnglish;
+            private set => SetProperty(ref _responseEnglish, value);
+        }
+
+        public string ResponseChinese
+        {
+            get => _responseChinese;
+            private set => SetProperty(ref _responseChinese, value);
         }
 
         public AIAssistant(Repository repo, AI.Service service, List<Models.Change> changes)
@@ -73,13 +91,18 @@ namespace SourceGit.ViewModels
             _cancel = new CancellationTokenSource();
 
             var builder = new StringBuilder();
-            var responseBuilder = new StringBuilder();
+            var contentLines = new List<string>();
             var foundResponse = false;
             var currentBranchName = _repo.CurrentBranch?.Name ?? "main";
 
             Text = string.Empty;
-            Response = string.Empty;
+            ResponseEnglish = string.Empty;
+            ResponseChinese = string.Empty;
             IsGenerating = true;
+            _assistantStart = -1;
+            _isProcessVisible = true;
+            OnPropertyChanged(nameof(IsProcessVisible));
+            OnPropertyChanged(nameof(HasProcessInfo));
 
             try
             {
@@ -88,7 +111,7 @@ namespace SourceGit.ViewModels
                     if (_service.CachedAvailableModels.Count == 0)
                     {
                         _isFetchingModels = true;
-                        builder.AppendLine("Fetching available models...");
+                        builder.AppendLine("正在获取可用模型...");
                         Text = builder.ToString();
 
                         var models = await _service.GetOpenAIClient().GetOpenAIModelClient().GetModelsAsync();
@@ -97,7 +120,7 @@ namespace SourceGit.ViewModels
                             availableModels.Add(m.Id);
 
                         if (availableModels.Count == 0)
-                            throw new Exception("No available models found. Please check your OpenAI API key and network connection.");
+                            throw new Exception("未找到可用模型。请检查 OpenAI API Key 和网络连接。");
 
                         var lastUsedModel = _selectedModel;
                         _service.CachedAvailableModels = availableModels;
@@ -106,7 +129,7 @@ namespace SourceGit.ViewModels
                         if (!availableModels.Contains(lastUsedModel))
                         {
                             SelectedModel = availableModels[0];
-                            builder.AppendLine($"The model({lastUsedModel}) last used is not available. Auto change to the first available model.");
+                            builder.AppendLine($"上次使用的模型（{lastUsedModel}）不可用，已自动切换为第一个可用模型。");
                             Text = builder.ToString();
                         }
                         else
@@ -119,32 +142,60 @@ namespace SourceGit.ViewModels
                 }
                 else if (string.IsNullOrEmpty(_selectedModel))
                 {
-                    throw new Exception("No model is selected and auto-fetching is disabled. Please select a model or enable auto-fetching.");
+                    throw new Exception("未选择模型且未开启自动获取。请选择一个模型或开启自动获取。");
                 }
 
-                builder.AppendLine("Asking AI to generate commit message...").AppendLine();
+                builder.AppendLine("正在请求 AI 生成提交信息...").AppendLine();
                 Text = builder.ToString();
 
                 await new AI.Agent(_service).GenerateCommitMessageAsync(_repo.FullPath, currentBranchName, _changeList, _amendParent, message =>
                 {
                     builder.AppendLine(message);
 
-                    if (foundResponse)
+                    var lines = message.ReplaceLineEndings("\n").Split('\n');
+                    foreach (var raw in lines)
                     {
-                        if (message.Equals("# Token Usage", StringComparison.Ordinal))
+                        var line = raw.Trim();
+                        if (!foundResponse)
+                        {
+                            if (line == "# 助手")
+                                foundResponse = true;
+
+                            continue;
+                        }
+
+                        if (line == "# Token 用量")
+                        {
                             foundResponse = false;
-                        else
-                            responseBuilder.AppendLine(message);
-                    }
-                    else if (message.Equals("# Assistant", StringComparison.Ordinal))
-                    {
-                        foundResponse = true;
+                            continue;
+                        }
+
+                        if (line.Length > 0)
+                            contentLines.Add(line);
                     }
 
-                    Dispatcher.UIThread.Post(() => Text = builder.ToString());
+                    var snapshot = builder.ToString();
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        _rawText = snapshot;
+                        UpdateText();
+                    });
                 }, _cancel.Token);
 
-                Response = responseBuilder.ToString().Trim();
+                ResponseChinese = contentLines.Count > 0 ? contentLines[0] : string.Empty;
+                ResponseEnglish = contentLines.Count > 1 ? contentLines[1] : string.Empty;
+
+                _rawText = builder.ToString();
+                _assistantStart = _rawText.IndexOf("# 助手", StringComparison.Ordinal);
+                if (_assistantStart > 0)
+                {
+                    OnPropertyChanged(nameof(HasProcessInfo));
+                    IsProcessVisible = false;
+                }
+                else
+                {
+                    UpdateText();
+                }
             }
             catch (OperationCanceledException)
             {
@@ -155,11 +206,12 @@ namespace SourceGit.ViewModels
             {
                 builder
                     .AppendLine()
-                    .AppendLine("[ERROR]")
+                    .AppendLine("[错误]")
                     .Append(e.Message);
 
                 Text = builder.ToString();
-                Response = string.Empty;
+                ResponseEnglish = string.Empty;
+                ResponseChinese = string.Empty;
             }
 
             IsGenerating = false;
@@ -170,9 +222,29 @@ namespace SourceGit.ViewModels
             _repo.SetCommitMessage(text);
         }
 
+        public void UseEnglish()
+        {
+            if (!string.IsNullOrEmpty(ResponseEnglish))
+                Use(ResponseEnglish);
+        }
+
+        public void UseChinese()
+        {
+            if (!string.IsNullOrEmpty(ResponseChinese))
+                Use(ResponseChinese);
+        }
+
         public void Cancel()
         {
             _cancel?.Cancel();
+        }
+
+        private void UpdateText()
+        {
+            if (_isProcessVisible || _assistantStart < 0 || _assistantStart >= _rawText.Length)
+                Text = _rawText;
+            else
+                Text = _rawText.Substring(_assistantStart);
         }
 
         private void SerializeChange(Models.Change c, StringBuilder builder)
@@ -205,6 +277,10 @@ namespace SourceGit.ViewModels
         private CancellationTokenSource _cancel = null;
         private bool _isGenerating = false;
         private string _text = string.Empty;
-        private string _response = string.Empty;
+        private string _rawText = string.Empty;
+        private int _assistantStart = -1;
+        private bool _isProcessVisible = true;
+        private string _responseEnglish = string.Empty;
+        private string _responseChinese = string.Empty;
     }
 }

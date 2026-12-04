@@ -1091,4 +1091,5 @@
   <x:String x:Key="Text.Worktree.Remove" xml:space="preserve">Suprimeix</x:String>
   <x:String x:Key="Text.Worktree.Unlock" xml:space="preserve">Desbloqueja</x:String>
   <x:String x:Key="Text.Yes" xml:space="preserve">SÍ</x:String>
+  <x:String x:Key="Text.Repository.Sidebar.CollapseAll" xml:space="preserve">Collapse All</x:String>
 </ResourceDictionary>

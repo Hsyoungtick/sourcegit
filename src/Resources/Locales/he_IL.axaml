@@ -980,4 +980,5 @@
   <x:String x:Key="Text.Worktree.Remove" xml:space="preserve">הסר</x:String>
   <x:String x:Key="Text.Worktree.Unlock" xml:space="preserve">שחרר נעילה</x:String>
   <x:String x:Key="Text.Yes" xml:space="preserve">כן</x:String>
+  <x:String x:Key="Text.Repository.Sidebar.CollapseAll" xml:space="preserve">Collapse All</x:String>
 </ResourceDictionary>

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -8,6 +11,8 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+
+using OpenAI.Chat;
 
 namespace SourceGit.Views
 {
@@ -151,6 +156,142 @@ namespace SourceGit.Views
                 menu.Open(button);
                 ev.Handled = true;
             }
+        }
+
+        private async void OnTranslateCommits(object sender, RoutedEventArgs e)
+        {
+            var translateButton = sender as Control;
+
+            if (_isTranslatingCommits || DataContext is not ViewModels.Repository repo)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            var commits = repo.Histories.Commits;
+            if (commits.Count == 0)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (commits.Any(c => c.HasTranslatedSubject))
+            {
+                foreach (var commit in commits)
+                    commit.ResetTranslatedSubject();
+
+                SetTranslateButtonActive(translateButton, false);
+                e.Handled = true;
+                return;
+            }
+
+            var targets = commits.Take(10).ToList();
+            var pending = new List<Models.Commit>();
+            foreach (var commit in targets)
+            {
+                if (_commitTranslationCache.TryGetValue(GetTranslationCacheKey(repo, commit), out var cached))
+                    commit.SetTranslatedSubject(cached);
+                else
+                    pending.Add(commit);
+            }
+
+            if (pending.Count == 0)
+            {
+                SetTranslateButtonActive(translateButton, targets.Any(c => c.HasTranslatedSubject));
+                e.Handled = true;
+                return;
+            }
+
+            var services = repo.GetPreferredOpenAIServices();
+            if (services.Count == 0)
+            {
+                repo.SendNotification("请先在偏好设置中配置 OpenAI 服务。", true);
+                e.Handled = true;
+                return;
+            }
+
+            var service = services[0];
+            if (string.IsNullOrEmpty(service.Model))
+            {
+                repo.SendNotification("请先在偏好设置中选择 AI 模型。", true);
+                e.Handled = true;
+                return;
+            }
+
+            var builder = new StringBuilder();
+            builder
+                .AppendLine("Translate the following git commit subjects into Chinese. Keep the original meaning and keep conventional commit prefixes (such as feat:, fix:, chore:) unchanged.")
+                .AppendLine("Output only the translations, one per line, in the same order and count as the input. Do not add numbering, bullets or explanations.");
+            for (var i = 0; i < pending.Count; i++)
+                builder.Append(pending[i].Subject).AppendLine();
+
+            _isTranslatingCommits = true;
+            if (translateButton != null)
+                translateButton.IsEnabled = false;
+
+            try
+            {
+                var chatClient = service.GetOpenAIClient().GetChatClient(service.Model);
+                var completion = await chatClient.CompleteChatAsync(new List<ChatMessage>
+                {
+                    new UserChatMessage(builder.ToString()),
+                });
+
+                var text = completion.Value.Content.Count > 0 ? completion.Value.Content[0].Text : string.Empty;
+                var lines = text.ReplaceLineEndings("\n").Split('\n');
+                var idx = 0;
+                foreach (var raw in lines)
+                {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("```", StringComparison.Ordinal))
+                        continue;
+
+                    line = Regex.Replace(line, @"^\d+\s*[\.\、\)]\s*", string.Empty);
+                    if (line.Length == 0 || idx >= pending.Count)
+                        continue;
+
+                    var commit = pending[idx++];
+                    commit.SetTranslatedSubject(line);
+                    _commitTranslationCache[GetTranslationCacheKey(repo, commit)] = line;
+                }
+
+                if (idx == 0)
+                    repo.SendNotification("AI 未返回可用的翻译结果。", true);
+            }
+            catch (Exception ex)
+            {
+                repo.SendNotification("AI 翻译失败：" + ex.Message, true);
+            }
+            finally
+            {
+                _isTranslatingCommits = false;
+                if (translateButton != null)
+                    translateButton.IsEnabled = true;
+            }
+
+            SetTranslateButtonActive(translateButton, targets.Any(c => c.HasTranslatedSubject));
+            e.Handled = true;
+        }
+
+        private static void SetTranslateButtonActive(Control button, bool active)
+        {
+            if (button == null)
+                return;
+
+            if (active)
+            {
+                if (!button.Classes.Contains("translating"))
+                    button.Classes.Add("translating");
+            }
+            else
+            {
+                button.Classes.Remove("translating");
+            }
+        }
+
+        private static string GetTranslationCacheKey(ViewModels.Repository repo, Models.Commit commit)
+        {
+            return $"{repo.FullPath}|{commit.SHA}";
         }
 
         private async void OpenStatistics(object _, RoutedEventArgs e)
@@ -541,5 +682,8 @@ namespace SourceGit.Views
                 e.Handled = true;
             }
         }
+
+        private bool _isTranslatingCommits = false;
+        private readonly Dictionary<string, string> _commitTranslationCache = new();
     }
 }

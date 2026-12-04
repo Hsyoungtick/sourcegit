@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -24,6 +27,58 @@ namespace SourceGit.Views
                 if (SetAndRaise(IsCommitSearchPanelVisibleProperty, ref _isCommitSearchPanelVisible, value))
                     CalculateSidebarWidth();
             }
+        }
+
+        public static readonly DirectProperty<Repository, bool> IsFileSidebarVisibleProperty =
+            AvaloniaProperty.RegisterDirect<Repository, bool>(
+                nameof(IsFileSidebarVisible),
+                static o => o.IsFileSidebarVisible,
+                static (o, v) => o.IsFileSidebarVisible = v);
+
+        public bool IsFileSidebarVisible
+        {
+            get => _isFileSidebarVisible;
+            set
+            {
+                if (SetAndRaise(IsFileSidebarVisibleProperty, ref _isFileSidebarVisible, value))
+                    UpdateLeftSidebarLayout();
+            }
+        }
+
+        public static readonly DirectProperty<Repository, bool> IsChangesSidebarVisibleProperty =
+            AvaloniaProperty.RegisterDirect<Repository, bool>(
+                nameof(IsChangesSidebarVisible),
+                static o => o.IsChangesSidebarVisible,
+                static (o, v) => o.IsChangesSidebarVisible = v);
+
+        public bool IsChangesSidebarVisible
+        {
+            get => _isChangesSidebarVisible;
+            set => SetAndRaise(IsChangesSidebarVisibleProperty, ref _isChangesSidebarVisible, value);
+        }
+
+        public static readonly DirectProperty<Repository, bool> IsGitSidebarVisibleProperty =
+            AvaloniaProperty.RegisterDirect<Repository, bool>(
+                nameof(IsGitSidebarVisible),
+                static o => o.IsGitSidebarVisible,
+                static (o, v) => o.IsGitSidebarVisible = v);
+
+        public bool IsGitSidebarVisible
+        {
+            get => _isGitSidebarVisible;
+            set => SetAndRaise(IsGitSidebarVisibleProperty, ref _isGitSidebarVisible, value);
+        }
+
+        public static readonly DirectProperty<Repository, bool> IsFileContentPaneVisibleProperty =
+            AvaloniaProperty.RegisterDirect<Repository, bool>(
+                nameof(IsFileContentPaneVisible),
+                static o => o.IsFileContentPaneVisible,
+                static (o, v) => o.IsFileContentPaneVisible = v);
+
+        public bool IsFileContentPaneVisible
+        {
+            get => _isFileContentPaneVisible;
+            set => SetAndRaise(IsFileContentPaneVisibleProperty, ref _isFileContentPaneVisible, value);
         }
 
         public static readonly DirectProperty<Repository, bool> IsNormalSidebarVisibleProperty =
@@ -244,6 +299,331 @@ namespace SourceGit.Views
                 UpdateLeftSidebarLayout();
         }
 
+        private void OnSwitchToChangesSidebar(object _, RoutedEventArgs e)
+        {
+            SwitchSidebarMode(true, false, false);
+        }
+
+        private void OnSwitchToGitSidebar(object _, RoutedEventArgs e)
+        {
+            SwitchSidebarMode(false, false, true);
+        }
+
+        private void OnSwitchToFileSidebar(object _, RoutedEventArgs e)
+        {
+            SwitchSidebarMode(false, true, false);
+        }
+
+        private void SwitchSidebarMode(bool changes, bool files, bool git)
+        {
+            IsChangesSidebarVisible = changes;
+            IsFileSidebarVisible = files;
+            IsGitSidebarVisible = git;
+
+            BtnChangesSidebar.IsChecked = changes;
+            BtnFileSidebar.IsChecked = files;
+            BtnGitSidebar.IsChecked = git;
+
+            HideFileContentPane();
+        }
+
+        private async void OnCommitFromSidebar(object _, RoutedEventArgs e)
+        {
+            if (App.GetLauncher() is { CommandPalette: { } })
+                return;
+
+            if (DataContext is ViewModels.Repository repo)
+                await repo.WorkingCopy.CommitAsync(false, false);
+
+            e.Handled = true;
+        }
+
+        private async void OnSidebarStageSelected(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedUnstaged: { Count: > 0 } selection } wc })
+            {
+                var next = SidebarUnstagedChangesView.GetNextChangeWithoutSelection();
+                await wc.StageChangesAsync(selection.Changes, next);
+                SidebarUnstagedChangesView.TakeFocus();
+            }
+
+            e.Handled = true;
+        }
+
+        private async void OnSidebarStageAll(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { } wc })
+                await wc.StageChangesAsync(wc.VisibleUnstaged, null);
+
+            e.Handled = true;
+        }
+
+        private async void OnSidebarUnstageSelected(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedStaged: { Count: > 0 } selection } wc })
+            {
+                var next = SidebarStagedChangesView.GetNextChangeWithoutSelection();
+                await wc.UnstageChangesAsync(selection.Changes, next);
+                SidebarStagedChangesView.TakeFocus();
+            }
+
+            e.Handled = true;
+        }
+
+        private async void OnSidebarUnstageAll(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { } wc })
+                await wc.UnstageChangesAsync(wc.VisibleStaged, null);
+
+            e.Handled = true;
+        }
+
+        private void OnSidebarUnstagedContextRequested(object sender, ContextRequestedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedUnstaged: { Count: > 0 } selection } wc } repo &&
+                sender is Control ctl)
+            {
+                var menu = new ContextMenu();
+
+                var stage = new MenuItem() { Header = App.Text("FileCM.Stage") };
+                stage.Click += async (_, ev) =>
+                {
+                    await wc.StageChangesAsync(selection.Changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
+                    ev.Handled = true;
+                };
+                menu.Items.Add(stage);
+
+                var stageAll = new MenuItem() { Header = App.Text("WorkingCopy.Unstaged.StageAll") };
+                stageAll.Click += async (_, ev) =>
+                {
+                    await wc.StageChangesAsync(wc.VisibleUnstaged, null);
+                    ev.Handled = true;
+                };
+                menu.Items.Add(stageAll);
+
+                menu.Items.Add(new MenuItem() { Header = "-" });
+
+                var discard = new MenuItem() { Header = App.Text("FileCM.Discard") };
+                discard.Click += (_, ev) =>
+                {
+                    wc.Discard(selection.Changes, SidebarUnstagedChangesView.GetNextChangeWithoutSelection());
+                    ev.Handled = true;
+                };
+                menu.Items.Add(discard);
+
+                var stash = new MenuItem() { Header = App.Text("FileCM.Stash") };
+                stash.Click += (_, ev) =>
+                {
+                    if (repo.CanCreatePopup())
+                        repo.ShowPopup(new ViewModels.StashChanges(repo, selection.Changes));
+                    ev.Handled = true;
+                };
+                menu.Items.Add(stash);
+
+                menu.Open(ctl);
+                e.Handled = true;
+            }
+        }
+
+        private void OnSidebarStagedContextRequested(object sender, ContextRequestedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedStaged: { Count: > 0 } selection } wc } &&
+                sender is Control ctl)
+            {
+                var menu = new ContextMenu();
+
+                var unstage = new MenuItem() { Header = App.Text("FileCM.Unstage") };
+                unstage.Click += async (_, ev) =>
+                {
+                    await wc.UnstageChangesAsync(selection.Changes, SidebarStagedChangesView.GetNextChangeWithoutSelection());
+                    ev.Handled = true;
+                };
+                menu.Items.Add(unstage);
+
+                var unstageAll = new MenuItem() { Header = App.Text("WorkingCopy.Staged.UnstageAll") };
+                unstageAll.Click += async (_, ev) =>
+                {
+                    await wc.UnstageChangesAsync(wc.VisibleStaged, null);
+                    ev.Handled = true;
+                };
+                menu.Items.Add(unstageAll);
+
+                menu.Open(ctl);
+                e.Handled = true;
+            }
+        }
+
+        private async void OnSidebarUnstagedChangeDoubleTapped(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedUnstaged: { Count: > 0 } selection } wc })
+            {
+                var next = SidebarUnstagedChangesView.GetNextChangeWithoutSelection();
+                await wc.StageChangesAsync(selection.Changes, next);
+                SidebarUnstagedChangesView.TakeFocus();
+                e.Handled = true;
+            }
+        }
+
+        private async void OnSidebarStagedChangeDoubleTapped(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Repository { WorkingCopy: { SelectedStaged: { Count: > 0 } selection } wc })
+            {
+                var next = SidebarStagedChangesView.GetNextChangeWithoutSelection();
+                await wc.UnstageChangesAsync(selection.Changes, next);
+                SidebarStagedChangesView.TakeFocus();
+                e.Handled = true;
+            }
+        }
+
+        private async void OnSidebarUnstagedKeyDown(object _, KeyEventArgs e)
+        {
+            if (DataContext is not ViewModels.Repository { WorkingCopy: { SelectedUnstaged: { Count: > 0 } selection } wc })
+                return;
+
+            if (e.Key is Key.Space or Key.Enter)
+            {
+                var next = SidebarUnstagedChangesView.GetNextChangeWithoutSelection();
+                await wc.StageChangesAsync(selection.Changes, next);
+                SidebarUnstagedChangesView.TakeFocus();
+                e.Handled = true;
+            }
+        }
+
+        private async void OnSidebarStagedKeyDown(object _, KeyEventArgs e)
+        {
+            if (DataContext is not ViewModels.Repository { WorkingCopy: { SelectedStaged: { Count: > 0 } selection } wc })
+                return;
+
+            if (e.Key is Key.Space or Key.Enter)
+            {
+                var next = SidebarStagedChangesView.GetNextChangeWithoutSelection();
+                await wc.UnstageChangesAsync(selection.Changes, next);
+                SidebarStagedChangesView.TakeFocus();
+                e.Handled = true;
+            }
+        }
+
+        private async void OnWorkingCopyFileRowPressed(object sender, PointerPressedEventArgs e)
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ||
+                sender is not Control { DataContext: ViewModels.WorkingCopyFileRow row } ||
+                DataContext is not ViewModels.Repository repo)
+                return;
+
+            if (row.IsFolder)
+            {
+                if (e.Source is not Visual visual || visual.FindAncestorOfType<ToggleButton>() == null)
+                    repo.ToggleWorkingCopyFileRow(row);
+
+                e.Handled = true;
+            }
+            else
+            {
+                await repo.ViewWorkingCopyFileAsync(row.Path);
+                if (repo.WorkingCopyFileContent != null)
+                    ShowFileContentPane();
+            }
+        }
+
+        private void OnWorkingCopyFileExpanderClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Control { DataContext: ViewModels.WorkingCopyFileRow { IsFolder: true } row } &&
+                DataContext is ViewModels.Repository repo)
+                repo.ToggleWorkingCopyFileRow(row);
+
+            e.Handled = true;
+        }
+
+        private void OnSidebarChangesPointerReleased(object sender, PointerReleasedEventArgs e)
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left ||
+                DataContext is not ViewModels.Repository repo)
+                return;
+
+            var selection = ReferenceEquals(sender, SidebarStagedChangesView)
+                ? repo.WorkingCopy.SelectedStaged
+                : repo.WorkingCopy.SelectedUnstaged;
+
+            var change = selection?.Changes.FirstOrDefault();
+            if (change == null || selection.HasFolder)
+                return;
+
+            repo.PreviewWorkingCopyChange(change);
+            ShowFileContentPane();
+        }
+
+        private async void OnWorkingCopyFileSearchResultTapped(object sender, TappedEventArgs e)
+        {
+            if (sender is Control { DataContext: ViewModels.WorkingCopyFileSearchResult result } &&
+                DataContext is ViewModels.Repository repo)
+            {
+                await repo.ViewWorkingCopyFileAsync(result.Path);
+                if (repo.WorkingCopyFileContent != null)
+                    ShowFileContentPane();
+            }
+
+            e.Handled = true;
+        }
+
+        private void OnCollapseAllSidebar(object _, RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.Repository repo)
+                return;
+
+            if (_isFileSidebarVisible && repo.IsDashboardVisible)
+            {
+                repo.CollapseAllWorkingCopyFileRows();
+                return;
+            }
+
+            repo.IsPinnedBranchGroupExpanded = false;
+            repo.IsLocalBranchGroupExpanded = false;
+            repo.IsRemoteGroupExpanded = false;
+            repo.IsTagGroupExpanded = false;
+            repo.IsSubmoduleGroupExpanded = false;
+            repo.IsWorktreeGroupExpanded = false;
+        }
+
+
+
+        private void OnCloseFileContentPane(object _, RoutedEventArgs e)
+        {
+            HideFileContentPane();
+            e.Handled = true;
+        }
+
+        private void OnSidebarSplitterDrag(object _, VectorEventArgs e)
+        {
+            var current = SidebarWidth.GridUnitType == GridUnitType.Pixel ? SidebarWidth.Value : SidebarMinWidth;
+            var next = Math.Max(SidebarMinWidth, current + e.Vector.X);
+            SidebarWidth = new GridLength(next, GridUnitType.Pixel);
+        }
+
+        private void ShowFileContentPane()
+        {
+            if (_isFileContentPaneVisible)
+                return;
+
+            var column = MainBody.ColumnDefinitions[2];
+            column.MinWidth = 200;
+            column.Width = new GridLength(_filePaneWidth);
+            IsFileContentPaneVisible = true;
+        }
+
+        private void HideFileContentPane()
+        {
+            if (!_isFileContentPaneVisible)
+                return;
+
+            var column = MainBody.ColumnDefinitions[2];
+            if (column.Width.GridUnitType == GridUnitType.Pixel)
+                _filePaneWidth = Math.Max(200, column.Width.Value);
+
+            column.MinWidth = 0;
+            column.Width = new GridLength(0);
+            IsFileContentPaneVisible = false;
+        }
+
         private void OnLeftSidebarRowsChanged(object _, RoutedEventArgs e)
         {
             UpdateLeftSidebarLayout();
@@ -262,6 +642,9 @@ namespace SourceGit.Views
                 return;
 
             if (DataContext is not ViewModels.Repository { UIStates: { } } vm)
+                return;
+
+            if (vm.IsDashboardVisible && _isFileSidebarVisible)
                 return;
 
             var groupHeaders = 5 + (vm.HasPinnedBranches ? 1 : 0);
@@ -544,6 +927,9 @@ namespace SourceGit.Views
             {
                 var diffViewer = page.FindDescendantOfType<DiffView>();
                 diffViewer?.ToggleHotkeyBindings(page.IsVisible);
+
+                if (DataContext is ViewModels.Repository repo && !repo.IsDashboardVisible)
+                    HideFileContentPane();
             }
         }
 
@@ -567,6 +953,11 @@ namespace SourceGit.Views
             }
         }
 
+        private bool _isChangesSidebarVisible = false;
+        private bool _isFileSidebarVisible = true;
+        private bool _isGitSidebarVisible = false;
+        private bool _isFileContentPaneVisible = false;
+        private double _filePaneWidth = 360;
         private bool _isNormalSidebarVisible = true;
         private bool _isCommitSearchPanelVisible = false;
         private double _sidebarMinWidth = 200;

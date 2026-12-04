@@ -39,7 +39,7 @@ namespace SourceGit.AI
                 if (!hasFile)
                     throw new ArgumentException("file", "The file argument is required");
 
-                output?.Invoke($"Read changes in file: {filePath.GetString()}");
+                output?.Invoke($"读取文件变更：{filePath.GetString()}");
 
                 var orgFilePath = hasOriginalFile ? originalFilePath.GetString() : string.Empty;
                 var rs = await new Commands.GetFileChangeForAI(repo, filePath.GetString(), orgFilePath, amendParent).ReadAsync();
